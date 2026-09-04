@@ -249,6 +249,13 @@ static void rescue_trigger_detect(void)
 }
 #endif
 
+static void init_nand_interface(void)
+{
+	writel(MSK32PERIF_EMMC_TST_CTL_EMMC_PHY_TST_INTF_SEL |
+		MSK32PERIF_EMMC_TST_CTL_EMMC_PHY_TST_PAD_MODE,
+		MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_PERIF + RA_PERIF_EMMC_TST_CTL);
+}
+
 int board_init(void)
 {
 	//board related things like clock may be inited here
@@ -257,6 +264,9 @@ int board_init(void)
 #endif
 	set_drive_strength();
 	tw_init_mdio();
+
+	if (IS_ENABLED(CONFIG_NAND_CADENCE))
+		init_nand_interface();
 
 	return 0;
 }
