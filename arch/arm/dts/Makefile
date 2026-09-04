@@ -1287,6 +1287,7 @@ dtb-$(CONFIG_TARGET_KLAMATH) += klamath-rdk.dtb
 dtb-$(CONFIG_TARGET_KLAMATH) += klamath-rdk-nand.dtb
 dtb-$(CONFIG_TARGET_KLAMATH) += klamath-coralboard.dtb
 dtb-$(CONFIG_TARGET_MYNA2) += myna2-rdk.dtb
+dtb-$(CONFIG_TARGET_MYNA2) += myna2-rdk-nand.dtb
 dtb-$(CONFIG_TARGET_MYNA2) += myna2-rdk-usb.dtb
 dtb-$(CONFIG_TARGET_MYNA2) += myna2-rdk-usb-suboot.dtb
 dtb-$(CONFIG_TARGET_MYNA2) += myna2-evk.dtb

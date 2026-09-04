@@ -351,6 +351,19 @@
 			status = "disabled";
 		};
 
+		nand0: nand@f10000 {
+			compatible = "cdns,nand";
+			reg = <0xaa0000 0x1000>,
+				<0xf00000 0x10000>,
+				<0xf10000 0x10000>;
+			reg-names = "phy", "sdma", "reg";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			clocks = <&emmcclk>;
+			resets = <&reset 0x680 8 1 0>;
+			status = "disabled";
+		};
+
 		socapb: apb@f7e80000 {
 			compatible = "simple-bus";
 			#address-cells = <1>;
