@@ -74,27 +74,31 @@ int lcdc_push_frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
 	PANEL_TIMING_INFO *pTimingInfo;
 	int ret;
 
-	pTimingInfo = &priv->lcdc_config_data->pTimingInfo[DISPLAY_TYPE_TFT];
+	/* Configure each lcdc only once per frame - subsequent frame does not require hw_config */
+	if (!priv->lcdc_configured[display]) {
+		pTimingInfo = &priv->lcdc_config_data->pTimingInfo[DISPLAY_TYPE_TFT];
 
-	lcdcConfig.hsync_len = pTimingInfo[display].hsa;
-	lcdcConfig.right_margin = pTimingInfo[display].hfp; //FP
-	lcdcConfig.xres = pTimingInfo[display].hact;
-	lcdcConfig.left_margin = pTimingInfo[display].hbp;  //BP
+		lcdcConfig.hsync_len = pTimingInfo[display].hsa;
+		lcdcConfig.right_margin = pTimingInfo[display].hfp; //FP
+		lcdcConfig.xres = pTimingInfo[display].hact;
+		lcdcConfig.left_margin = pTimingInfo[display].hbp;  //BP
 
-	/*vtotal = vsync_len + upper_margin + yres + lower_margin*/
-	lcdcConfig.vsync_len = pTimingInfo[display].vsa;
-	lcdcConfig.lower_margin = pTimingInfo[display].vfp; //FP
-	lcdcConfig.yres = pTimingInfo[display].vact;
-	lcdcConfig.upper_margin = pTimingInfo[display].vbp; //BP
-	lcdcConfig.pixclock = pTimingInfo[display].pixelclock;
-	lcdcConfig.mode = pTimingInfo[display].outformat;
-	lcdcConfig.bits_per_pixel = pTimingInfo[display].bpp;
-	lcdcConfig.rgb_swap = pTimingInfo[display].rgbswap;
+		/*vtotal = vsync_len + upper_margin + yres + lower_margin*/
+		lcdcConfig.vsync_len = pTimingInfo[display].vsa;
+		lcdcConfig.lower_margin = pTimingInfo[display].vfp; //FP
+		lcdcConfig.yres = pTimingInfo[display].vact;
+		lcdcConfig.upper_margin = pTimingInfo[display].vbp; //BP
+		lcdcConfig.pixclock = pTimingInfo[display].pixelclock;
+		lcdcConfig.mode = pTimingInfo[display].outformat;
+		lcdcConfig.bits_per_pixel = pTimingInfo[display].bpp;
+		lcdcConfig.rgb_swap = pTimingInfo[display].rgbswap;
 
-	AVPLL_SetClockGenericFreq(display,
-				  PIXEL_CLOCK_RATE(lcdcConfig.pixclock));
+		AVPLL_SetClockGenericFreq(display,
+					  PIXEL_CLOCK_RATE(lcdcConfig.pixclock));
 
-	syna_lcdc_hw_config(display, &lcdcConfig);
+		syna_lcdc_hw_config(display, &lcdcConfig);
+		priv->lcdc_configured[display] = true;
+	}
 	flush_dcache_range((uintptr_t)p_vpp_buf->m_pbuf_start,
 			   (uintptr_t)(((char *)p_vpp_buf->m_pbuf_start) + p_vpp_buf->m_buf_size));
 	ret = syna_lcdc_pushframe(display, p_vpp_buf);

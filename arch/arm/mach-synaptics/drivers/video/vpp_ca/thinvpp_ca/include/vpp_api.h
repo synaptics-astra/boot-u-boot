@@ -2356,6 +2356,7 @@ typedef struct vpp_config_params {
 struct berlin_fb_priv {
 	UINT8 bpix;
 	UINT32 channel_id;
+	bool lcdc_configured[MAX_NUM_DISPLAY];
 	struct vpp_config_params vpp_config_param;
 	struct lcdc_config *lcdc_config_data;
 	struct gpio_desc enable;
