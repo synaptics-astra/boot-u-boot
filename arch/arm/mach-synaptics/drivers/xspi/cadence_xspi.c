@@ -37,6 +37,7 @@
 #include <linux/err.h>
 #include <linux/errno.h>
 #include <linux/io.h>
+#include <linux/iopoll.h>
 #include <linux/sizes.h>
 #include <linux/delay.h>
 #include <linux/time.h>
@@ -81,6 +82,15 @@ static int cdns_xspi_wait_for_controller_init_completed(struct cdns_xspi_priv *p
 	return -ETIMEDOUT;
 }
 
+static int cdns_xspi_is_dll_locked(struct cdns_xspi_priv *priv)
+{
+	u32 value;
+
+	return readl_poll_timeout(priv->regbase +
+				 CDNS_XSPI_DATASLICE_RFILE_PHY_DLL_OBS_REG_0,
+				 value, value & CDNS_XSPI_DLL_LOCK, 10000);
+}
+
 static int cdns_xspi_configure_clock(struct cdns_xspi_priv *priv)
 {
 	debug("%s,%d\n", __func__, __LINE__);
@@ -100,22 +110,6 @@ static int cdns_xspi_set_data_mode(struct cdns_xspi_priv *priv)
 	       priv->regbase + CDNS_XSPI_CTRL_CONFIG_REG);
 
 	return 0;
-}
-
-static bool cdns_xspi_is_dll_locked(struct cdns_xspi_priv *priv)
-{
-	u32 dll_lock;
-	u32 timeout = 10;
-
-	do {
-		dll_lock = readl(priv->regbase + CDNS_XSPI_INTR_STATUS_REG);
-		if ((dll_lock & CDNS_XSPI_DLL_LOCK) == 1)
-			return 0;
-
-		mdelay(1);
-	} while (--timeout);
-
-	return -ETIMEDOUT;
 }
 
 static int cdns_xspi_configure_phy(struct cdns_xspi_priv *priv)
