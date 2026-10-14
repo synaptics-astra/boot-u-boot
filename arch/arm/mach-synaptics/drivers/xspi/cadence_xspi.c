@@ -135,15 +135,22 @@ static int cdns_xspi_configure_phy(struct cdns_xspi_priv *priv)
 	return cdns_xspi_is_dll_locked(priv);
 }
 
-int cdns_xspi_init(struct cdns_xspi_priv *priv)
+static int cdns_xspi_init(struct cdns_xspi_priv *priv)
 {
+	int ret;
+
 	cdns_xspi_configure_clock(priv);
 	cdns_xspi_reset(priv);
-	cdns_xspi_wait_for_controller_init_completed(priv);
-	cdns_xspi_configure_phy(priv);
-	cdns_xspi_set_data_mode(priv);
 
-	return 0;
+	ret = cdns_xspi_wait_for_controller_init_completed(priv);
+	if (ret)
+		return ret;
+
+	ret = cdns_xspi_configure_phy(priv);
+	if (ret)
+		return ret;
+
+	return cdns_xspi_set_data_mode(priv);
 }
 
 static void cdns_xspi_trigger_command(struct cdns_xspi_priv *priv,
@@ -166,9 +173,7 @@ static int cdns_xspi_probe(struct udevice *bus)
 	priv->memsize = plat->memsize;
 	priv->resets = plat->resets;
 
-	cdns_xspi_init(priv);
-
-	return 0;
+	return cdns_xspi_init(priv);
 }
 
 static int cdns_xspi_remove(struct udevice *dev)
