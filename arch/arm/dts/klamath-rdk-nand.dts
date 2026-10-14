@@ -158,7 +158,7 @@
 		#size-cells = <1>;
 		compatible = "spi-nand";
 		reg = <0>;
-		spi-max-frequency = <10000000>;
+		spi-max-frequency = <50000000>;
 		spi-tx-bus-width = <2>;
 		spi-rx-bus-width = <2>;
 	};
