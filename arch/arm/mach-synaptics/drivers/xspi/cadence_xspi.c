@@ -28,6 +28,7 @@
 #include <clk.h>
 #include <log.h>
 #include <dm.h>
+#include <dm/read.h>
 #include <fdtdec.h>
 #include <malloc.h>
 #include <reset.h>
@@ -91,9 +92,41 @@ static int cdns_xspi_is_dll_locked(struct cdns_xspi_priv *priv)
 				 value, value & CDNS_XSPI_DLL_LOCK, 10000);
 }
 
-static int cdns_xspi_configure_clock(struct cdns_xspi_priv *priv)
+static int cdns_xspi_configure_clock(struct cdns_xspi_priv *priv, uint hz)
 {
-	debug("%s,%d\n", __func__, __LINE__);
+	ulong divider;
+	u32 value;
+	int ret;
+
+	/* Round up so the output never exceeds the requested frequency. */
+	if (!hz)
+		return -EINVAL;
+
+	divider = DIV_ROUND_UP(priv->ser_hz, hz);
+	if (!divider)
+		return -EINVAL;
+	/* Keep the selected slave speed if a lower rate is not achievable. */
+	if (divider > 16)
+		return priv->initialized ? 0 : -EINVAL;
+
+	/* dctrl encodes divisor minus one: 0 = /1, 2 = /3. */
+	value = readl(priv->clk_ctrl);
+	value |= CDNS_XSPI_CLK_EN;
+	value &= ~(CDNS_XSPI_CLK_DCTRL | CDNS_XSPI_CLK_DIV_CHNG_EN);
+	value |= FIELD_PREP(CDNS_XSPI_CLK_DCTRL, divider - 1);
+	writel(value, priv->clk_ctrl);
+	writel(value | CDNS_XSPI_CLK_DIV_CHNG_EN, priv->clk_ctrl);
+
+	value = readl(priv->regbase + CDNS_XSPI_DLL_PHY_CTRL);
+	writel(value | CDNS_XSPI_DLL_RST_N,
+	       priv->regbase + CDNS_XSPI_DLL_PHY_CTRL);
+
+	ret = cdns_xspi_is_dll_locked(priv);
+	if (ret)
+		return ret;
+
+	debug("XSPI clock: %lu Hz (source %lu Hz, divider %lu)\n",
+	      priv->ser_hz / divider, priv->ser_hz, divider);
 
 	return 0;
 }
@@ -139,7 +172,6 @@ static int cdns_xspi_init(struct cdns_xspi_priv *priv)
 {
 	int ret;
 
-	cdns_xspi_configure_clock(priv);
 	cdns_xspi_reset(priv);
 
 	ret = cdns_xspi_wait_for_controller_init_completed(priv);
@@ -172,8 +204,14 @@ static int cdns_xspi_probe(struct udevice *bus)
 	priv->membase = plat->membase;
 	priv->memsize = plat->memsize;
 	priv->resets = plat->resets;
+	priv->clk_ctrl = plat->clk_ctrl;
+	priv->ser_hz = clk_get_rate(&plat->ser_clk);
+	if (IS_ERR_VALUE(priv->ser_hz))
+		return (int)priv->ser_hz;
+	if (!priv->ser_hz)
+		return -EINVAL;
 
-	return cdns_xspi_init(priv);
+	return 0;
 }
 
 static int cdns_xspi_remove(struct udevice *dev)
@@ -185,9 +223,29 @@ static int cdns_xspi_remove(struct udevice *dev)
 
 static int cdns_xspi_set_speed(struct udevice *bus, uint hz)
 {
-	debug("%s,%d bus %s, hz %d\n", __func__, __LINE__, bus->name, hz);
+	struct cdns_xspi_priv *priv = dev_get_priv(bus);
+	int ret;
 
-	return 0;
+	/* A zero rate means keep the speed selected by the SPI slave. */
+	if (!hz && priv->initialized)
+		return 0;
+
+	if (priv->initialized && hz == priv->cur_hz)
+		return 0;
+
+	ret = cdns_xspi_configure_clock(priv, hz);
+	if (ret)
+		return ret;
+
+	priv->cur_hz = hz;
+	if (priv->initialized)
+		return 0;
+
+	ret = cdns_xspi_init(priv);
+	if (!ret)
+		priv->initialized = true;
+
+	return ret;
 }
 
 static int cdns_xspi_set_mode(struct udevice *bus, uint mode)
@@ -353,6 +411,15 @@ static int cdns_xspi_of_to_plat(struct udevice *bus)
 {
 	struct cdns_xspi_plat *plat = dev_get_plat(bus);
 	int ret;
+
+	/* Serial source clock and SoC divider register are described by DT. */
+	plat->clk_ctrl = dev_read_addr_name_ptr(bus, "clk_ctrl");
+	if (!plat->clk_ctrl)
+		return -EINVAL;
+
+	ret = clk_get_by_name(bus, "ser_xspi", &plat->ser_clk);
+	if (ret)
+		return ret;
 
 	/* Get the controller base address */
 	plat->regbase = devfdt_get_addr_index_ptr(bus, 0);

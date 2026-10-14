@@ -28,6 +28,7 @@
 #ifndef __CADENCE_XSPI_H__
 #define __CADENCE_XSPI_H__
 
+#include <clk.h>
 #include <reset.h>
 #include <linux/mtd/spi-nor.h>
 #include <spi-mem.h>
@@ -215,6 +216,11 @@
 #define CDNS_XSPI_DLL_RST_N BIT(24)
 #define CDNS_XSPI_DLL_LOCK  BIT(0)
 
+/* Synaptics serial XSPI clock divider control */
+#define CDNS_XSPI_CLK_EN		BIT(0)
+#define CDNS_XSPI_CLK_DIV_CHNG_EN	BIT(1)
+#define CDNS_XSPI_CLK_DCTRL	GENMASK(5, 2)
+
 /* phy_dqs_timing_reg 0x2004 */
 #define LPBK_DQS_SET_POS     20
 #define INTERNAL_LPBK_DQS   0b011
@@ -241,6 +247,8 @@ enum cdns_xspi_stig_cmd_dir {
 };
 
 struct cdns_xspi_plat {
+	void __iomem	*clk_ctrl;
+	struct clk	ser_clk;
 	void		*regbase;
 	void		*membase;
 	fdt_addr_t	memsize;
@@ -248,6 +256,10 @@ struct cdns_xspi_plat {
 };
 
 struct cdns_xspi_priv {
+	void __iomem	*clk_ctrl;
+	ulong		ser_hz;
+	u32		cur_hz;
+	bool		initialized;
 	void		*regbase;
 	void		*membase;
 	fdt_addr_t	memsize;

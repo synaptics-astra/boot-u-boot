@@ -105,6 +105,12 @@
 		clock-frequency = <100000000>;
 	};
 
+	ser_xspi: ser-xspi {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <150000000>;
+	};
+
 	emmcclk: emmcclk {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
@@ -259,8 +265,11 @@
 				#address-cells = <1>;
 				#size-cells = <0>;
 				reg = <0xe5050000 0x2100>,
-				      <0xe7000000 0x1000>;
-				reg-names = "reg", "mem";
+				      <0xe7000000 0x1000>,
+				      <0xe5025628 0x4>;
+				reg-names = "reg", "mem", "clk_ctrl";
+				clocks = <&ser_xspi>;
+				clock-names = "ser_xspi";
 				resets = <&sm_reset 0x4 0 1 0>,
 				       <&sm_reset 0x4 1 1 0>,
 				       <&sm_reset 0x4 2 1 0>;
