@@ -229,42 +229,59 @@ static void init_clock(void)
 
 static void set_drive_strength(void)
 {
-	unsigned int offset, val, drv;
+	unsigned int offset, val, drv, ds_mask;
 
 	for (offset = RA_Gbl_GPIO_A2Cntl; offset <= RA_Gbl_I2S3_DICntl; offset += 4) {
 		switch (offset) {
-		case RA_Gbl_GPIO_A2Cntl ... RA_Gbl_SPI1_SDICntl:
+		case RA_Gbl_GPIO_A2Cntl ... RA_Gbl_STS1_VALDCntl:
 		case RA_Gbl_USB2_DRV_VBUSCntl:
 		case RA_Gbl_SCRD0_CRD_PRESCntl ... RA_Gbl_SCRD0_DIOCntl:
 		case RA_Gbl_I2S1_DO0Cntl ... RA_Gbl_I2S2_MCLKCntl:
 		case RA_Gbl_I2S3_DOCntl ... RA_Gbl_I2S3_DICntl:
+		case RA_Gbl_SPI1_SS0nCntl ... RA_Gbl_SPI1_SS1nCntl:
+		case RA_Gbl_SPI1_SDOCntl ... RA_Gbl_SPI1_SDICntl:
 			drv = 0x3;
+			ds_mask = 0x7;
 			break;
 		case RA_Gbl_TW0_SCLCntl ... RA_Gbl_TW0_SDACntl:
 		case RA_Gbl_SDIO0_CDnCntl ... RA_Gbl_SDIO0_WPCntl:
 		case RA_Gbl_HDMI_TX_EDDC_SCLCntl ... RA_Gbl_HDMI_TX_EDDC_SDACntl:
 			drv = 0x7;
+			ds_mask = 0xf;
+			break;
+		case RA_Gbl_SPI1_SS2nCntl ... RA_Gbl_SPI1_SS3nCntl:
+			drv = 0x3;
+			ds_mask = 0xf;
 			break;
 		case RA_Gbl_SCRD0_DIOCntl + 4 ... RA_Gbl_I2S1_DO0Cntl - 4:
 			continue;
 		default:
 			drv = 0x3;
+			ds_mask = 0x7;
 			break;
 		}
 
 		val = readl((long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
-		val |= drv;
+		val = (val & ~ds_mask) | drv;
 		writel(val, (long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
 	}
 
-	drv = 0x7;
-	val = readl((long)(SOC_SM_MEMMAP_SMREG_BASE + RA_smSysCtl_SM_TW3_SCLCntl));
-	val |= drv;
-	writel(val, (long)(SOC_SM_MEMMAP_SMREG_BASE + RA_smSysCtl_SM_TW3_SCLCntl));
+	for (offset = RA_smSysCtl_SM_TW3_SCLCntl;
+	     offset <= RA_smSysCtl_SM_TW3_SDACntl;
+	     offset += 4) {
+		switch (offset) {
+		case RA_smSysCtl_SM_TW3_SCLCntl ... RA_smSysCtl_SM_TW3_SDACntl:
+			drv = 0x7;
+			ds_mask = 0xf;
+			break;
+		default:
+			continue;
+		}
 
-	val = readl((long)(SOC_SM_MEMMAP_SMREG_BASE + RA_smSysCtl_SM_TW3_SDACntl));
-	val |= drv;
-	writel(val, (long)(SOC_SM_MEMMAP_SMREG_BASE + RA_smSysCtl_SM_TW3_SDACntl));
+		val = readl((long)(SOC_SM_MEMMAP_SMREG_BASE + offset));
+		val = (val & ~ds_mask) | drv;
+		writel(val, (long)(SOC_SM_MEMMAP_SMREG_BASE + offset));
+	}
 }
 
 static void set_chip_control(void)
