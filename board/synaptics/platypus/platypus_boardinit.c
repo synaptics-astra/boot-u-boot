@@ -238,20 +238,20 @@ static void set_drive_strength(void)
 		case RA_Gbl_SCRD0_CRD_PRESCntl ... RA_Gbl_SCRD0_DIOCntl:
 		case RA_Gbl_I2S1_DO0Cntl ... RA_Gbl_I2S2_MCLKCntl:
 		case RA_Gbl_I2S3_DOCntl ... RA_Gbl_I2S3_DICntl:
-		case RA_Gbl_SPI1_SS0nCntl ... RA_Gbl_SPI1_SS1nCntl:
-		case RA_Gbl_SPI1_SDOCntl ... RA_Gbl_SPI1_SDICntl:
 			drv = 0x3;
 			ds_mask = 0x7;
 			break;
 		case RA_Gbl_TW0_SCLCntl ... RA_Gbl_TW0_SDACntl:
 		case RA_Gbl_SDIO0_CDnCntl ... RA_Gbl_SDIO0_WPCntl:
 		case RA_Gbl_HDMI_TX_EDDC_SCLCntl ... RA_Gbl_HDMI_TX_EDDC_SDACntl:
+		case RA_Gbl_SPI1_SS2nCntl ... RA_Gbl_SPI1_SS3nCntl:
 			drv = 0x7;
 			ds_mask = 0xf;
 			break;
-		case RA_Gbl_SPI1_SS2nCntl ... RA_Gbl_SPI1_SS3nCntl:
-			drv = 0x3;
-			ds_mask = 0xf;
+		case RA_Gbl_SPI1_SS0nCntl ... RA_Gbl_SPI1_SS1nCntl:
+		case RA_Gbl_SPI1_SDOCntl ... RA_Gbl_SPI1_SDICntl:
+			drv = 0x7;
+			ds_mask = 0x7;
 			break;
 		case RA_Gbl_SCRD0_DIOCntl + 4 ... RA_Gbl_I2S1_DO0Cntl - 4:
 			continue;

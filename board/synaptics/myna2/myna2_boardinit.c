@@ -190,8 +190,14 @@ static void set_drive_strength(void)
 		switch (offset) {
 		case RA_Gbl_TW0_SCLCntl ... RA_Gbl_TW1_SDACntl:
 		case RA_Gbl_TW2_SCLCntl ... RA_Gbl_TW2_SDACntl:
+		case RA_Gbl_SPI1_SS2nCntl:
 			drv = 0x7;
 			ds_mask = 0xf;
+			break;
+		case RA_Gbl_SPI1_SS0nCntl ... RA_Gbl_SPI1_SS1nCntl:
+		case RA_Gbl_SPI1_SS3nCntl ... RA_Gbl_SPI1_SCLKCntl:
+			drv = 0x7;
+			ds_mask = 0x7;
 			break;
 		case RA_Gbl_GPIO_A0Cntl ... RA_Gbl_GPIO_A1Cntl:
 		case RA_Gbl_RGMII_CLK_OUTCntl ... RA_Gbl_RGMIIRXCTLCntl:

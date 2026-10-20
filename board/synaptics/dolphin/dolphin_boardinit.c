@@ -365,14 +365,16 @@ static void set_drive_strength(void)
 	for (offset = RA_Gbl_SDIO_CDnCntl; offset <= RA_Gbl_I2S3_DICntl; offset += 4) {
 		switch (offset) {
 		case RA_Gbl_SDIO_CDnCntl ... RA_Gbl_SDIO_WPCntl:
+		case RA_Gbl_SPI1_SS2nCntl ... RA_Gbl_SPI1_SS3nCntl:
 		case RA_Gbl_TW0_SCLCntl ... RA_Gbl_TW0_SDACntl:
 		case RA_Gbl_TX_EDDC_SCLCntl ... RA_Gbl_TX_EDDC_SDACntl:
 			drv = 7;
 			ds_mask = 0xf;
 			break;
-		case RA_Gbl_SPI1_SS2nCntl ... RA_Gbl_SPI1_SS3nCntl:
-			drv = 0x3;
-			ds_mask = 0xf;
+		case RA_Gbl_SPI1_SS0nCntl ... RA_Gbl_SPI1_SS1nCntl:
+		case RA_Gbl_SPI1_SDOCntl ... RA_Gbl_SPI1_SDICntl:
+			drv = 7;
+			ds_mask = 0x7;
 			break;
 		case RA_Gbl_RGMII_RXCTLCntl + 4 ... RA_Gbl_I2S1_DO0Cntl - 4:
 			continue;
