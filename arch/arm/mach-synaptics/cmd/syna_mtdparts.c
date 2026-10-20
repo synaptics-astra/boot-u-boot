@@ -27,7 +27,7 @@
 #include <u-boot/zlib.h>
 #include <version_table.h>
 #include "fastboot_syna.h"
-#include "spinand_drv.h"
+#include "linux/kconfig.h"
 
 #define MTDPARTS_LEN 512
 #define MTDIDS_LEN 64
@@ -139,9 +139,10 @@ static int get_partition_info(struct mtd_info *mtd)
 	if (!buff)
 		goto out;
 
-	if (IS_ENABLED(CONFIG_MTD_SPI_NAND)) {
-		start = mtd->erasesize + NAND_BOOT_PARTITION_SIZE - CLEAR_VT_SIZE;
-		boot_part_size = NAND_BOOT_PARTITION_SIZE;
+	if (IS_ENABLED(CONFIG_MTD_SPI_NAND) ||
+	    IS_ENABLED(CONFIG_MTD_RAW_NAND)) {
+		start = mtd->erasesize + CONFIG_NAND_BOOT_PARTITION_SIZE - CLEAR_VT_SIZE;
+		boot_part_size = CONFIG_NAND_BOOT_PARTITION_SIZE;
 		boot_part = NAND_PREBOOT_COPIES;
 	} else if (IS_ENABLED(CONFIG_SPI_FLASH_MTD)) {
 		start = CONFIG_SYNA_SPI_VT_OFFSET;
@@ -152,14 +153,20 @@ static int get_partition_info(struct mtd_info *mtd)
 		goto out;
 	}
 
+	if (IS_ENABLED(CONFIG_MTD_RAW_NAND) && IS_ENABLED(CONFIG_NAND_CADENCE)) {
+		run_command("cdns_nand oobsize 0", 0);
+		run_command("cdns_nand ecc.erasedet 0", 0);
+	}
+
 	for (i = 0; i < boot_part; i++) {
 		loff_t read_addr;
 
 		if (IS_ENABLED(CONFIG_TARGET_KLAMATH) &&
 		    IS_ENABLED(CONFIG_MTD_SPI_NAND) &&
 		    mtd->writesize == 4096) {
-			loff_t slot_start = mtd->erasesize + i * (NAND_BOOT_PARTITION_SIZE * 2);
-			loff_t logical_offset = NAND_BOOT_PARTITION_SIZE - CLEAR_VT_SIZE;
+			loff_t slot_start = mtd->erasesize +
+				i * (CONFIG_NAND_BOOT_PARTITION_SIZE * 2);
+			loff_t logical_offset = CONFIG_NAND_BOOT_PARTITION_SIZE - CLEAR_VT_SIZE;
 			loff_t logical_page_index = logical_offset / 2048;
 			loff_t physical_offset = logical_page_index * mtd->writesize;
 
@@ -167,9 +174,21 @@ static int get_partition_info(struct mtd_info *mtd)
 		} else
 			read_addr = start + i * boot_part_size;
 
-		ret = mtd_read(mtd, read_addr,
-			       CLEAR_VT_SIZE, &read, buff);
+		if (IS_ENABLED(CONFIG_MTD_SPI_NAND) && IS_ENABLED(CONFIG_NAND_RANDOMIZER)) {
+			struct mtd_oob_ops ops = {
+				.mode = MTD_OPS_PLACE_OOB,
+				.len = CLEAR_VT_SIZE,
+				.datbuf = buff,
+			};
+
+			ret = mtd_read_oob(mtd, read_addr, &ops);
+			read = ops.retlen;
+		} else {
+			ret = mtd_read(mtd, read_addr, CLEAR_VT_SIZE, &read, buff);
+		}
 		if (ret || read != CLEAR_VT_SIZE) {
+			if (!ret)
+				ret = -EIO;
 			debug("read partition info error\n");
 			continue;
 		}
@@ -180,6 +199,11 @@ static int get_partition_info(struct mtd_info *mtd)
 			continue;
 		}
 		break;
+	}
+
+	if (IS_ENABLED(CONFIG_MTD_RAW_NAND) && IS_ENABLED(CONFIG_NAND_CADENCE)) {
+		run_command("cdns_nand oobsize restore", 0);
+		run_command("cdns_nand ecc.erasedet restore", 0);
 	}
 
 out:
@@ -322,6 +346,7 @@ void board_mtdparts_default(const char **mtdids, const char **mtdparts)
 {
 	struct mtd_info *mtd;
 	static bool mtd_initialized;
+	static bool mtd_init_in_progress;
 
 	if (mtd_initialized) {
 		*mtdids = ids;
@@ -329,25 +354,29 @@ void board_mtdparts_default(const char **mtdids, const char **mtdparts)
 		return;
 	}
 
+	if (mtd_init_in_progress)
+		return;
+	mtd_init_in_progress = true;
+
 	memset(parts, 0, sizeof(parts));
 	memset(ids, 0, sizeof(ids));
 
-	if (IS_ENABLED(CONFIG_MTD_SPI_NAND))
-		mtd = xspi_nand_init();
+	if (IS_ENABLED(CONFIG_MTD_RAW_NAND) || IS_ENABLED(CONFIG_MTD_SPI_NAND))
+		mtd = syna_nand_init();
 	else if (IS_ENABLED(CONFIG_SPI_FLASH_MTD))
 		/* setup spi device */
 		mtd = fb_spi_setup_mtd_dev();
 
 	if (IS_ERR_OR_NULL(mtd))
-		return;
+		goto out;
 
 	syna_mtd_erasesize = mtd->erasesize;
 
 	if (get_partition_info(mtd))
-		return;
+		goto out;
 
 	if (get_mtd_parts(mtd))
-		return;
+		goto out;
 
 	mtd_initialized = true;
 	snprintf(ids, sizeof(ids), "%s=%s", mtd->name, mtd->name);
@@ -356,6 +385,8 @@ void board_mtdparts_default(const char **mtdids, const char **mtdparts)
 
 	env_set("mtdids", ids);
 	env_set("mtdparts", parts);
+out:
+	mtd_init_in_progress = false;
 }
 
 static int do_syna_mtdparts(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
