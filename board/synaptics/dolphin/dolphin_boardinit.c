@@ -360,25 +360,31 @@ static void init_clock(void)
 
 static void set_drive_strength(void)
 {
-	unsigned int offset, val, drv;
+	unsigned int offset, val, drv, ds_mask;
 
 	for (offset = RA_Gbl_SDIO_CDnCntl; offset <= RA_Gbl_I2S3_DICntl; offset += 4) {
 		switch (offset) {
 		case RA_Gbl_SDIO_CDnCntl ... RA_Gbl_SDIO_WPCntl:
 		case RA_Gbl_TW0_SCLCntl ... RA_Gbl_TW0_SDACntl:
 		case RA_Gbl_TX_EDDC_SCLCntl ... RA_Gbl_TX_EDDC_SDACntl:
-			drv = 0x7;
+			drv = 7;
+			ds_mask = 0xf;
+			break;
+		case RA_Gbl_SPI1_SS2nCntl ... RA_Gbl_SPI1_SS3nCntl:
+			drv = 0x3;
+			ds_mask = 0xf;
 			break;
 		case RA_Gbl_RGMII_RXCTLCntl + 4 ... RA_Gbl_I2S1_DO0Cntl - 4:
 			continue;
 		default:
 			drv = 0x3;
+			ds_mask = 7;
 			break;
 		}
 
-		val = readl((void __iomem *)(uintptr_t)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
-		val |= drv;
-		writel(val, (void __iomem *)(uintptr_t)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
+		val = readl((long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
+		val = (val & ~ds_mask) | drv;
+		writel(val, (long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
 	}
 
 	for (offset = RA_smSysCtl_SM_TW3_SCLCntl;
@@ -387,14 +393,15 @@ static void set_drive_strength(void)
 		switch (offset) {
 		case RA_smSysCtl_SM_TW3_SCLCntl ... RA_smSysCtl_SM_TW3_SDACntl:
 			drv = 0x7;
+			ds_mask = 0xf;
 			break;
 		default:
 			continue;
 		}
 
-		val = readl((void __iomem *)(uintptr_t)(SOC_SM_SYS_CTRL_REG_BASE + offset));
-		val |= drv;
-		writel(val, (void __iomem *)(uintptr_t)(SOC_SM_SYS_CTRL_REG_BASE + offset));
+		val = readl((long)(SOC_SM_SYS_CTRL_REG_BASE + offset));
+		val = (val & ~ds_mask) | drv;
+		writel(val, (long)(SOC_SM_SYS_CTRL_REG_BASE + offset));
 	}
 }
 
