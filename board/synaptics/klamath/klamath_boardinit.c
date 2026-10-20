@@ -210,7 +210,7 @@ static void set_drive_strength(void)
 {
 	unsigned int offset, val, drv;
 
-	/* SOC, total 50 pads, all have 4bits DS
+	/* SOC, total 60 pads, all have 4-bit DS
 	 *      0x08800 GPIO23Cntl ... 0x088EC GPIO22Cntl
 	 */
 	for (offset = RA_Gbl_GPIO23Cntl; offset <= RA_Gbl_GPIO22Cntl; offset += 4) {
@@ -226,10 +226,9 @@ static void set_drive_strength(void)
 			break;
 		}
 
-		val = readl((void __iomem *)(uintptr_t)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
-		val &= ~0xfUL;
-		val |= drv;
-		writel(val, (void __iomem *)(uintptr_t)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
+		val = readl((long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
+		val = (val & ~0xf) | drv;
+		writel(val, (long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
 	}
 
 	/* SM, total 41 pads, all are 4bits.
@@ -242,10 +241,9 @@ static void set_drive_strength(void)
 		    offset == RA_mcu_gbl_cfg_SM_XTAL_ICntl)
 			continue;
 
-		val = readl((void __iomem *)(uintptr_t)(SOC_SM_SYS_CTRL_REG_BASE + offset));
-		val &= ~0xfUL;
-		val |= 7;
-		writel(val, (void __iomem *)(uintptr_t)(SOC_SM_SYS_CTRL_REG_BASE + offset));
+		val = readl((long)(SOC_SM_SYS_CTRL_REG_BASE + offset));
+		val = (val & ~0xf) | 0x7;
+		writel(val, (long)(SOC_SM_SYS_CTRL_REG_BASE + offset));
 	}
 }
 
