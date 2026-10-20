@@ -182,107 +182,30 @@ static void init_clock(void)
 }
 #endif
 
-static void set_ge_pad_strength(void)
-{
-	u32 i, strength, strength0, ds0, ds1, ds2;
-	T32Gbl_RGMIITXCCntl reg_value;
-	T32Gbl_TW2_SCLCntl regMDIO_value;
-	unsigned char *reg_addr;
-
-	ds0 = 0;
-	ds1 = 1;
-	ds2 = 1;
-
-	//O:RGMIIB_MDC IO:RGMIIB_MDIO is used in FPGA release, 4BIT set drive to 7;
-	regMDIO_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW2_SCLCntl);
-	regMDIO_value.uTW2_SCLCntl_DS0 = 1;
-	regMDIO_value.uTW2_SCLCntl_DS1 = 1;
-	regMDIO_value.uTW2_SCLCntl_DS2 = 1;
-	regMDIO_value.uTW2_SCLCntl_DS3 = 0;
-	writel(regMDIO_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW2_SCLCntl);
-
-	regMDIO_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW2_SDACntl);
-	regMDIO_value.uTW2_SCLCntl_DS0 = 1;
-	regMDIO_value.uTW2_SCLCntl_DS1 = 1;
-	regMDIO_value.uTW2_SCLCntl_DS2 = 1;
-	regMDIO_value.uTW2_SCLCntl_DS3 = 0;
-	writel(regMDIO_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW2_SDACntl);
-
-	reg_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_GPIO_A0Cntl);
-	reg_value.uRGMIITXCCntl_DS0 = 0;
-	reg_value.uRGMIITXCCntl_DS1 = 1;
-	reg_value.uRGMIITXCCntl_DS2 = 1;
-	writel(reg_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_GPIO_A0Cntl);
-
-	reg_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_GPIO_A1Cntl);
-	reg_value.uRGMIITXCCntl_DS0 = 0;
-	reg_value.uRGMIITXCCntl_DS1 = 1;
-	reg_value.uRGMIITXCCntl_DS2 = 1;
-	writel(reg_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_GPIO_A1Cntl);
-
-	reg_addr = (void *)(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_RGMII_CLK_OUTCntl);
-	for (i = 0;
-	     i < (RA_Gbl_RGMIIRXCTLCntl - RA_Gbl_RGMII_CLK_OUTCntl) / 4 + 1;
-	     i++, reg_addr += 4) {
-		reg_value.u32 = readl(reg_addr);
-		if (i == 0) {
-			strength0 = reg_value.uRGMIITXCCntl_DS2;
-			strength0 *= 2;
-			strength0 += reg_value.uRGMIITXCCntl_DS1;
-			strength0 *= 2;
-			strength0 += reg_value.uRGMIITXCCntl_DS0;
-		}
-		reg_value.uRGMIITXCCntl_DS0 = ds0;
-		reg_value.uRGMIITXCCntl_DS1 = ds1;
-		reg_value.uRGMIITXCCntl_DS2 = ds2;
-		writel(reg_value.u32, reg_addr);
-	}
-	debug("GE Pad Strenth change from %d to %d\n", strength0, strength);
-}
-
-static void set_tw1_drive_strength(void)
-{
-	T32Gbl_TW1_SCLCntl tw1_value;
-
-	tw1_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW1_SCLCntl);
-	tw1_value.uTW1_SCLCntl_DS0 = 1;
-	tw1_value.uTW1_SCLCntl_DS1 = 1;
-	tw1_value.uTW1_SCLCntl_DS2 = 1;
-	tw1_value.uTW1_SCLCntl_DS3 = 0;
-	writel(tw1_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW1_SCLCntl);
-
-	tw1_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW1_SDACntl);
-	tw1_value.uTW1_SCLCntl_DS0 = 1;
-	tw1_value.uTW1_SCLCntl_DS1 = 1;
-	tw1_value.uTW1_SCLCntl_DS2 = 1;
-	tw1_value.uTW1_SCLCntl_DS3 = 0;
-	writel(tw1_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW1_SDACntl);
-}
-
-static void set_tw0_drive_strength(void)
-{
-	T32Gbl_TW0_SCLCntl tw0_value;
-
-	tw0_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW0_SCLCntl);
-	tw0_value.uTW0_SCLCntl_DS0 = 1;
-	tw0_value.uTW0_SCLCntl_DS1 = 1;
-	tw0_value.uTW0_SCLCntl_DS2 = 1;
-	tw0_value.uTW0_SCLCntl_DS3 = 0;
-	writel(tw0_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW0_SCLCntl);
-
-	tw0_value.u32 = readl(MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW0_SDACntl);
-	tw0_value.uTW0_SCLCntl_DS0 = 1;
-	tw0_value.uTW0_SCLCntl_DS1 = 1;
-	tw0_value.uTW0_SCLCntl_DS2 = 1;
-	tw0_value.uTW0_SCLCntl_DS3 = 0;
-	writel(tw0_value.u32, MEMMAP_CHIP_CTRL_REG_BASE + RA_Gbl_TW0_SDACntl);
-}
-
 static void set_drive_strength(void)
 {
-	set_ge_pad_strength();
-	set_tw0_drive_strength();
-	set_tw1_drive_strength();
+	u32 offset, val, drv, ds_mask;
+
+	for (offset = RA_Gbl_TW0_SCLCntl; offset <= RA_Gbl_I2S3_DICntl; offset += 4) {
+		switch (offset) {
+		case RA_Gbl_TW0_SCLCntl ... RA_Gbl_TW1_SDACntl:
+		case RA_Gbl_TW2_SCLCntl ... RA_Gbl_TW2_SDACntl:
+			drv = 0x7;
+			ds_mask = 0xf;
+			break;
+		case RA_Gbl_GPIO_A0Cntl ... RA_Gbl_GPIO_A1Cntl:
+		case RA_Gbl_RGMII_CLK_OUTCntl ... RA_Gbl_RGMIIRXCTLCntl:
+			drv = 0x6;
+			ds_mask = 0x7;
+			break;
+		default:
+			continue;
+		}
+
+		val = readl((long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
+		val = (val & ~ds_mask) | drv;
+		writel(val, (long)(MEMMAP_CHIP_CTRL_REG_BASE + offset));
+	}
 }
 
 static void tw_init_mdio(void)
