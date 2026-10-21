@@ -36,6 +36,7 @@
 #include "avpll.h"
 #include <irq_func.h>
 #include "syna_osal_vid_intr.h"
+#include "fb_mem.h"
 
 #define PIXEL_CLOCK_RATE(FREQ)  (4 * (FREQ))
 
@@ -228,7 +229,8 @@ int syna_lcdc_init(struct berlin_fb_priv *priv)
 		return ret;
 	}
 
-	lcdc_config_data->dsi_dev = malloc(sizeof(struct mipi_dsi_dev));
+	lcdc_config_data->dsi_dev = DISP_AllocateMemory(sizeof(struct mipi_dsi_dev), 0,
+							DISP_MEM_AUTO);
 	if (!lcdc_config_data->dsi_dev) {
 		printf("Error in allocating memory for dsi_dev");
 		return -ENOMEM;
@@ -238,7 +240,7 @@ int syna_lcdc_init(struct berlin_fb_priv *priv)
 	ret = mipi_dsi_init(lcdc_config_data->dsi_dev);
 	if (ret) {
 		printf("MIPI-DSI init fail\n");
-		free(lcdc_config_data->dsi_dev);
+		DISP_FreeMemory(lcdc_config_data->dsi_dev);
 		lcdc_config_data->dsi_dev = NULL;
 		return ret;
 	}

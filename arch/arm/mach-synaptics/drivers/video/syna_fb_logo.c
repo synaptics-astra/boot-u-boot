@@ -29,6 +29,7 @@
 #include "OSAL_api.h"
 #include "vpp.h"
 #include "syna_logo.h"
+#include "fb_mem.h"
 
 int syna_load_logo_push_frame(struct berlin_fb_priv *priv, int width,
 			      int height, int display_id)
@@ -39,7 +40,8 @@ int syna_load_logo_push_frame(struct berlin_fb_priv *priv, int width,
 	int ret;
 
 	/* Optee TA requirement, align p_vpp_buf memory to 4K bytes */
-	p_vpp_buf = (VBUF_INFO *)VPP_ALLOC_ALLIGNED(sizeof(VBUF_INFO), PAGE_SIZE);
+	p_vpp_buf = (VBUF_INFO *)DISP_AllocateMemory(sizeof(VBUF_INFO), PAGE_SIZE, DISP_MEM_CMA);
+
 	if (!p_vpp_buf)
 		return -ENOMEM;
 

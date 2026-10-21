@@ -17,7 +17,7 @@ PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/include
 PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/vpp_ca/include
 PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/vpp_ca/thinvpp_ca
 PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/vpp_ca/thinvpp_ca/include
-PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/vpp_ca/thinvpp_ca/osal/include
+PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/osal/include
 PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/vpp_ca/thinvpp_ca/common/include
 PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/vpp_ca/thinvpp_ca/ca/include
 PLATFORM_CPPFLAGS += -I$(srctree)/arch/arm/mach-synaptics/drivers/video/vpp_ca/avpll/
@@ -106,10 +106,11 @@ endif
 
 PLATFORM_CPPFLAGS += $(B_CHIP_CFLAGS)
 
-obj-y += vpp_ca/thinvpp_ca/osal/source/OSAL_api.o
+obj-y += osal/source/OSAL_api.o
 obj-y += hal_vpp_wrap.o
 obj-y += vpp_api.o
 obj-y += fb.o
+obj-y += osal/source/fb_mem.o
 obj-y += fb_fdt_util.o
 obj-y += syna_dt_parser.o
 obj-y += syna_persistent_file_parser.o

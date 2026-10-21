@@ -25,6 +25,7 @@
 #include "OSAL_api.h"
 #include "compat.h"
 #include "mem_init.h"
+#include "fb_mem.h"
 #include <limits.h>
 #include <linux/types.h>
 
@@ -45,23 +46,15 @@ void *VPP_ALLOC(unsigned int uiSize)
 	if (uiSize == 0 || uiSize > INT_MAX)
 		return NULL;
 
-	return malloc_ion_cacheable(uiSize);
+	return DISP_AllocateMemory(uiSize, 0, DISP_MEM_AUTO);
 }
 
 void *VPP_ALLOC_ALLIGNED(unsigned int size, unsigned int alignment)
 {
-	void *buffer;
-
-	if (alignment == 0U || size > (UINT_MAX - alignment * 2U))
+	if (!alignment)
 		return NULL;
 
-	buffer = VPP_ALLOC(size + alignment * 2U);
-	if (!buffer)
-		return NULL;
-
-	buffer = (void *)((((uintptr_t)buffer + (alignment - 1U)) / alignment) * alignment);
-
-	return buffer;
+	return DISP_AllocateMemory(size, alignment, DISP_MEM_AUTO);
 }
 
 /* #define VPP_ENABLE_USE_NonCache_For_Cached_Memory */

@@ -33,6 +33,7 @@
 #include "vpp_api.h"
 #include "drv_lcdc.h"
 #include <delay.h>
+#include "fb_mem.h"
 
 struct syna_lcdc_dev *syna_lcdc[SYNA_LCDC_MAX];
 
@@ -322,7 +323,7 @@ static struct syna_lcdc_dev *syna_lcdc_create(int num, SYNA_LCDC_PANEL *panel)
 	if (!panel)
 		return NULL;
 
-	dev = (struct syna_lcdc_dev *)malloc(sizeof(struct syna_lcdc_dev));
+	dev = DISP_AllocateMemory(sizeof(struct syna_lcdc_dev), 0, DISP_MEM_SYSTEM);
 	if (!dev)
 		return NULL;
 
@@ -332,7 +333,7 @@ static struct syna_lcdc_dev *syna_lcdc_create(int num, SYNA_LCDC_PANEL *panel)
 	dev->panel = panel;
 
 	if (syna_lcdc_dlr_create(dev, num) != SYNA_LCDC_OK) {
-		free(dev);
+		DISP_FreeMemory(dev);
 		return NULL;
 	}
 
@@ -420,8 +421,8 @@ static void syna_lcdc_destroy(int lcdcId)
 {
 	syna_lcdc_dlr_destroy(syna_lcdc[lcdcId]);
 
-	free(syna_lcdc[lcdcId]->panel);
-	free(syna_lcdc[lcdcId]);
+	DISP_FreeMemory(syna_lcdc[lcdcId]->panel);
+	DISP_FreeMemory(syna_lcdc[lcdcId]);
 }
 
 void syna_lcdc_dev_deinit(void)
@@ -451,7 +452,8 @@ static int syna_lcdc_dev_init(void)
 	syna_lcdc_cfg_wrap_interrupt_enable();
 
 	for (i = 0; i < SYNA_LCDC_MAX; i++) {
-		syna_panel_config = (SYNA_LCDC_PANEL *)malloc(sizeof(SYNA_LCDC_PANEL));
+		syna_panel_config = DISP_AllocateMemory(sizeof(SYNA_LCDC_PANEL), 0,
+							DISP_MEM_SYSTEM);
 		if (!syna_panel_config) {
 			printf("failed to alloc panel mem lcdc\n");
 			return SYNA_LCDC_EBADPARAM;
@@ -460,11 +462,10 @@ static int syna_lcdc_dev_init(void)
 		syna_lcdc[i] = syna_lcdc_create(i, syna_panel_config);
 		if (!syna_lcdc[i]) {
 			printf("failed to create lcdc\n");
-			free(syna_panel_config);
+			DISP_FreeMemory(syna_panel_config);
 			if (i == 1)
 				syna_lcdc_destroy(0);
 
-			free(syna_panel_config);
 			return SYNA_LCDC_EBADPARAM;
 		}
 		syna_lcdc[i]->m_srcfmt = -1;

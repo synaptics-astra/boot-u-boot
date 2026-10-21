@@ -41,6 +41,7 @@
 #include <dm/read.h>
 #include <cpu_func.h>
 #include <string.h>
+#include <fb_mem.h>
 
 #define READ_OF_NODE(key, param) {				\
 	prop = fdt_getprop(blob, offset, #param, &len);		\
@@ -163,9 +164,8 @@ static int syna_parse_vpp_dsi_dt(struct udevice *dev)
 	}
 	memset(p_mipi_config->mipi_config_params, 0, sizeof(VPP_MIPI_LOAD_CONFIG));
 
-	p_mipi_config->mipi_resinfo_params = (VPP_MIPI_CONFIG_PARAMS *)
-					    VPP_ALLOC_ALLIGNED(sizeof(VPP_MIPI_CONFIG_PARAMS),
-							       PAGE_SIZE);
+	p_mipi_config->mipi_resinfo_params = DISP_AllocateMemory(sizeof(VPP_MIPI_CONFIG_PARAMS),
+								 PAGE_SIZE, DISP_MEM_CMA);
 	if (!p_mipi_config->mipi_resinfo_params) {
 		printf("mipi_resinfo_params memory failed\n");
 		return -ENOMEM;
@@ -259,8 +259,7 @@ static int syna_parse_vpp_dsi_dt(struct udevice *dev)
 	}
 
 	/* Allocate command buffer */
-	p_res_cfg->vppMipiCmd.pcmd = (ARCH_PTR_TYPE *)
-				   VPP_ALLOC_ALLIGNED(total_bufsize, PAGE_SIZE);
+	p_res_cfg->vppMipiCmd.pcmd = DISP_AllocateMemory(total_bufsize, PAGE_SIZE, DISP_MEM_CMA);
 	if (!p_res_cfg->vppMipiCmd.pcmd) {
 		printf("vppMipiCmd memory failed\n");
 		ret = -ENOMEM;

@@ -32,6 +32,7 @@
 #include "hal_dhub.h"
 #include "bcmbuf.h"
 #include "vdec_com.h"
+#include "fb_mem.h"
 
 #include "asm/io.h"
 
@@ -367,7 +368,7 @@ static int syna_lcdc_create_BcmCfgQ(struct syna_lcdc_dev *dev,
 				    DHUB_CFGQ *cfgQ,
 				    void *pvpp_mem)
 {
-	cfgQ->handle = malloc(DMA_CMD_BUFFER_SIZE);
+	cfgQ->handle = DISP_AllocateMemory(DMA_CMD_BUFFER_SIZE, 0, DISP_MEM_SYSTEM);
 	if (!cfgQ->handle) {
 		cfgQ->addr = NULL;
 		cfgQ->phy_addr = NULL;
@@ -452,9 +453,9 @@ void syna_lcdc_dlr_destroy(struct syna_lcdc_dev *dev)
 
 	for (i = 0; i < BCM_BUF_COUNT; i++) {
 		if (dev->bcmbuf[i].vbi_cfgQ[SYNA_DHUB_CFGQ_TYPE_DMA].addr)
-			free(dev->bcmbuf[i].vbi_cfgQ[SYNA_DHUB_CFGQ_TYPE_DMA].addr);
+			DISP_FreeMemory(dev->bcmbuf[i].vbi_cfgQ[SYNA_DHUB_CFGQ_TYPE_DMA].addr);
 		if (dev->bcmbuf[i].vbi_cfgQ[SYNA_DHUB_CFGQ_TYPE_BCM].addr)
-			free(dev->bcmbuf[i].vbi_cfgQ[SYNA_DHUB_CFGQ_TYPE_BCM].addr);
+			DISP_FreeMemory(dev->bcmbuf[i].vbi_cfgQ[SYNA_DHUB_CFGQ_TYPE_BCM].addr);
 
 		bcmbuf_destroy(&dev->bcmbuf[i].vbi_bcm_buf);
 	}

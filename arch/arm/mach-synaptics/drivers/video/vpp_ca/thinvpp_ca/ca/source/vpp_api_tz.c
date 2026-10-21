@@ -35,6 +35,8 @@
 #include "vbuf.h"
 #include "vdec_com.h"
 #include "OSAL_api.h"
+#include "fb_mem.h"
+#include <cpu_func.h>
 
 //Memory shared with TA, should be 4K aligned
 #define PAGE_SIZE	0x1000
@@ -437,13 +439,16 @@ int mv_vppobj_mipi_panel_send_cmd(VPP_MIPI_CMD_PARAMS *p_cmd_params)
 	if (!p_cmd_params || !p_cmd_params->pcmd || !p_cmd_params->bufsize)
 		return MV_VPP_EBADPARAM;
 
-	tmpcmd = VPP_ALLOC_ALLIGNED(ALIGN((u32)p_cmd_params->bufsize, PAGE_SIZE),
-				    PAGE_SIZE);
-
+	tmpcmd = DISP_AllocateMemory(ALIGN((u32)p_cmd_params->bufsize, PAGE_SIZE),
+				     PAGE_SIZE, DISP_MEM_CMA);
 	if (!tmpcmd)
 		return MV_VPP_ENOMEM;
 
 	memcpy(tmpcmd, p_cmd_params->pcmd, p_cmd_params->bufsize);
+
+	flush_dcache_range((uintptr_t)tmpcmd, (uintptr_t)tmpcmd +
+			   ALIGN((u32)p_cmd_params->bufsize, PAGE_SIZE));
+
 	tmpcmd_params = *p_cmd_params;
 	tmpcmd_params.pcmd = (ARCH_PTR_TYPE)tmpcmd;
 

@@ -29,6 +29,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <cpu_func.h>
+#include "fb_mem.h"
 
 /***************************************************************
  * FUNCTION: allocate register programming buffer
@@ -43,7 +44,7 @@ int bcmbuf_create(BCMBUF *pbcmbuf, int size, void *memlist)
 	if (!pbcmbuf || size <= 0)
 		return (BCMBUF_EBADPARAM);
 
-	pbcmbuf->head = VPP_ALLOC(size);
+	pbcmbuf->head = DISP_AllocateMemory(size, 0, DISP_MEM_AUTO);
 	if (!pbcmbuf->head)
 		return BCMBUF_ENOMEM;
 
@@ -70,7 +71,7 @@ int bcmbuf_destroy(BCMBUF *pbcmbuf)
 	if (!pbcmbuf->head)
 		return (BCMBUF_EBADCALL);
 
-	free(pbcmbuf->head);
+	DISP_FreeMemory(pbcmbuf->head);
 	pbcmbuf->head = NULL;
 	pbcmbuf->tail = NULL;
 	pbcmbuf->writer = NULL;
