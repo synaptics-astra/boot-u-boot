@@ -50,7 +50,7 @@ int bcmbuf_create(BCMBUF *pbcmbuf, int size, void *memlist)
 	pbcmbuf->phy_addr = pbcmbuf->head;
 	pbcmbuf->size = size;
 	pbcmbuf->writer = pbcmbuf->head;
-	pbcmbuf->tail = pbcmbuf->head + pbcmbuf->size;
+	pbcmbuf->tail = pbcmbuf->head + pbcmbuf->size / sizeof(*pbcmbuf->head);
 
 	return 0;
 }
@@ -91,7 +91,7 @@ int bcmbuf_reset(BCMBUF *pbcmbuf)
 	if (!pbcmbuf || !pbcmbuf->head || pbcmbuf->size <= 0)
 		return BCMBUF_EBADPARAM;
 
-	pbcmbuf->tail = pbcmbuf->head + pbcmbuf->size;
+	pbcmbuf->tail = pbcmbuf->head + pbcmbuf->size / sizeof(*pbcmbuf->head);
 
 	/* Set pointers to the head */
 	pbcmbuf->writer = pbcmbuf->head;
