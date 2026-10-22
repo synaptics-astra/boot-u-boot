@@ -123,36 +123,40 @@ static u32 bcm_load_usb_image(char *image_name, u32 load_addr)
 	return 0;
 }
 
-static u32 fb_request_img_from_usbs_by_name(char *image_name, u32 uboot_img_load_addr)
+static int fb_request_img_from_usbs(u32 uboot_img_load_addr)
 {
 	char cmd[512];
-	char fb_cmd[256];
-
-	snprintf(fb_cmd, sizeof(fb_cmd), "stage %s", image_name);
-	env_set("fb_command", fb_cmd);
 
 	snprintf(cmd, sizeof(cmd), "fastboot -l 0x%x -s 0x%x usb %d",
 		 uboot_img_load_addr, FASTBOOT_MAX_DL_SIZE, FASTBOOT_USB_DEV_IDX);
 	return run_command(cmd, 0);
 }
 
-static u32 fb_load_usb_image(char *image_name, u32 load_addr)
+static int fb_load_usb_image(char *image_name, u32 load_addr)
 {
-	u32 ret;
-	char *fb_ret = NULL;
+	char fb_cmd[256];
+	int ret;
+	const char *fb_ret;
 
-	ret = fb_request_img_from_usbs_by_name(image_name, load_addr);
+	env_set("fb_ret", NULL);
+	snprintf(fb_cmd, sizeof(fb_cmd), "stage %s", image_name);
+	env_set("fb_command", fb_cmd);
+
+	ret = fb_request_img_from_usbs(load_addr);
 	if (ret != 0) {
 		printf("can not load image from usb via fb.\n");
-		return ret;
+		goto out;
 	}
 
 	fb_ret = env_get("fb_ret");
-	fb_ret = fb_ret ?: "FAIL";
-	if (strcmp(fb_ret, "OKAY") != 0)
-		return -1;
+	if (!fb_ret || strcmp(fb_ret, "OKAY") != 0)
+		ret = -1;
 
-	return 0;
+out:
+	env_set("fb_command", NULL);
+	env_set("fb_ret", NULL);
+
+	return ret;
 }
 
 static int do_usbload(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
