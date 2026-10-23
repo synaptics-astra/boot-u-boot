@@ -111,6 +111,14 @@ config SYNA_SPI_BOOT_PART_SIZE
 	  Boot partition size used when loading partition information
 	  from SPI NOR flash.
 
+config NAND_BOOT_PARTITION_SIZE
+	hex "NAND boot partition size" if MTD_SPI_NAND || MTD_RAW_NAND
+	default 0x80000 if MTD_SPI_NAND || MTD_RAW_NAND
+	default 0
+	help
+	  Size in bytes of each boot partition on SPI NAND or raw NAND flash.
+	  Used to locate version tables when loading partition information.
+
 choice
 	depends on SYNA_SUBOOT
 	prompt "Select misc storage"
