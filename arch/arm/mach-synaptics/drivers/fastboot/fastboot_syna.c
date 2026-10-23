@@ -30,15 +30,21 @@
 #include <dm/device-internal.h>
 #include <mmc.h>
 #include <linux/mtd/mtd.h>
+#include <linux/string.h>
+#ifdef CONFIG_MTD_RAW_NAND
+#include <linux/mtd/rawnand.h>
+#endif
 #include <spi.h>
 #include <spi_flash.h>
 #include <mtd.h>
 #include <bcb.h>
 #include <version.h>
-#include "spinand_drv.h"
 #include "genimg.h"
 #include "misc_syna.h"
 #include "fastboot_syna.h"
+#ifdef CONFIG_NAND_RANDOMIZER
+#include "nand_randomizer.h"
+#endif
 
 #define BOOTCTRL_MAGIC			0x42424100
 #define BOOT_CONTROL_VERSION		1
@@ -48,6 +54,12 @@
 #define MAX_GPT_ENTRY			64
 #define BCB_FIELD_COMMAND_SZ		32
 #define BCB_PART_NAME			"misc"
+
+#define KERNEL_A_NAME		"boot_a"
+#define KERNEL_B_NAME		"boot_b"
+#define ROOTFS_A		"rootfs_a"
+#define ROOTFS_B		"rootfs_b"
+#define KERNEL_UBIFS_NAME	"boot/linux_bootimgs.subimg"
 
 typedef struct syna_slot_metadata {
 	uint8_t priority : 4;
@@ -118,7 +130,7 @@ static loff_t get_bootslot_offset(void)
 		int i;
 		int retry = 0;
 
-		mtd = xspi_nand_init();
+		mtd = syna_nand_init();
 		if (!mtd) {
 			printf("%s xspi nand init failed\n", __func__);
 			return -1;
@@ -952,6 +964,211 @@ struct mtd_info *fb_spi_setup_mtd_dev(void)
 }
 #endif
 
+#if IS_ENABLED(CONFIG_MTD_SPI_NAND) && IS_ENABLED(CONFIG_NAND_RANDOMIZER)
+#define SZ_RANDOMIZER_BUFF 4096
+#define SZ_MAX_PAGE 8192
+
+u8 random_buf[SZ_MAX_PAGE];
+u8 tmp_buff[SZ_MAX_PAGE];
+unsigned char randomizer_buff[SZ_RANDOMIZER_BUFF];
+
+static bool is_nand_block_randomized(struct mtd_info *mtd, u32 addr)
+{
+	return addr / mtd->erasesize >=
+		(get_subimg_blks(0) + get_subimg_blks(1));
+}
+
+static int syna_spinand_sw_randomizer_read_cb(struct mtd_info *mtd, loff_t from,
+					      size_t len, size_t *retlen, u_char *buf)
+{
+	int ret;
+	size_t done = 0;
+	size_t copy_len;
+	loff_t page_addr;
+	u32 page;
+	u32 page_off;
+	bool randomized_block;
+
+	*retlen = 0;
+	if (!len)
+		return 0;
+
+	while (done < len) {
+		page     = from / mtd->writesize;
+		page_off = from % mtd->writesize;
+		page_addr = (loff_t)page * mtd->writesize;
+
+		copy_len = mtd->writesize - page_off;
+		if (copy_len > (len - done))
+			copy_len = len - done;
+
+		struct mtd_oob_ops ops = {
+			.mode   = MTD_OPS_PLACE_OOB,
+			.len    = mtd->writesize,
+			.datbuf = random_buf,
+		};
+
+		ret = mtd_read_oob(mtd, page_addr, &ops);
+		if (ret)
+			return ret;
+		if (ops.retlen != mtd->writesize)
+			return -EIO;
+
+		randomized_block = is_nand_block_randomized(mtd, page_addr);
+		if (randomized_block &&
+		    memchr_inv(random_buf, 0xFF, mtd->writesize)) {
+			u32 out_len;
+
+			out_len =
+			mv_nand_randomizer_randomize_page(page * mtd->writesize,
+							  random_buf, NULL, random_buf,
+							  NULL);
+
+			if (out_len != mtd->writesize)
+				return -EIO;
+		}
+		memcpy(buf + done, random_buf + page_off, copy_len);
+
+		from += copy_len;
+		done += copy_len;
+		*retlen = done;
+	}
+
+	return 0;
+}
+
+static int syna_spinand_sw_randomizer_write_cb(struct mtd_info *mtd, loff_t to,
+					       size_t len, size_t *retlen,
+					       const u_char *buf)
+{
+	int ret;
+	size_t done = 0;
+	u32 page;
+	loff_t page_addr;
+	size_t copy_len;
+	u32 page_off;
+
+	*retlen = 0;
+	if (!len)
+		return 0;
+
+	while (done < len) {
+		page      = to / mtd->writesize;
+		page_off  = to % mtd->writesize;
+		page_addr = (loff_t)page * mtd->writesize;
+
+		copy_len = mtd->writesize - page_off;
+		if (copy_len > (len - done))
+			copy_len = len - done;
+
+		struct mtd_oob_ops rops = {
+			.mode   = MTD_OPS_PLACE_OOB,
+			.len    = mtd->writesize,
+			.datbuf = random_buf,
+		};
+
+		ret = mtd_read_oob(mtd, page_addr, &rops);
+		if (ret)
+			return ret;
+		if (rops.retlen != mtd->writesize)
+			return -EIO;
+
+		memcpy(random_buf + page_off, buf + done, copy_len);
+
+		if (is_nand_block_randomized(mtd, page_addr)) {
+			u32 out_len;
+
+			out_len =
+			mv_nand_randomizer_randomize_page(page_addr,
+							  random_buf, NULL, tmp_buff, NULL);
+
+			if (out_len != mtd->writesize)
+				return -EIO;
+		} else {
+			memcpy(tmp_buff, random_buf, mtd->writesize);
+		}
+
+		struct mtd_oob_ops wops = {
+			.mode   = MTD_OPS_PLACE_OOB,
+			.len    = mtd->writesize,
+			.datbuf = tmp_buff,
+		};
+
+		ret = mtd_write_oob(mtd, page_addr, &wops);
+		if (ret)
+			return ret;
+		if (wops.retlen != mtd->writesize)
+			return -EIO;
+
+		to   += copy_len;
+		done += copy_len;
+		*retlen = done;
+	}
+
+	return 0;
+}
+#endif
+
+#if IS_ENABLED(CONFIG_MTD_RAW_NAND)
+static void syna_nand_fixup_boot_bbt(struct mtd_info *mtd)
+{
+	struct nand_chip *chip = mtd_to_nand(mtd);
+	u32 nblks;
+	u32 blk;
+
+	/* Force the (lazy) table build first, then fix it up. */
+	mtd_block_isbad(mtd, 0);
+
+	if (!chip->bbt)
+		return;
+
+	nblks = 1 + 8 * (CONFIG_NAND_BOOT_PARTITION_SIZE / mtd->erasesize);
+	for (blk = 0; blk < nblks; blk++)
+		chip->bbt[blk >> 2] &= ~(0x03u << ((blk & 0x03) * 2));
+}
+#endif
+
+#if IS_ENABLED(CONFIG_MTD_RAW_NAND) || IS_ENABLED(CONFIG_MTD_SPI_NAND)
+static struct mtd_info *syna_nand_mtd;
+
+struct mtd_info *syna_nand_init(void)
+{
+	struct mtd_info *mtd;
+
+	if (syna_nand_mtd)
+		return syna_nand_mtd;
+
+	mtd_probe_devices();
+
+	mtd_for_each_device(mtd) {
+		if (!mtd_is_partition(mtd) && mtd_type_is_nand(mtd)) {
+			syna_nand_mtd = mtd;
+			break;
+		}
+	}
+
+	if (!syna_nand_mtd) {
+		printf("%s: No NAND MTD device found\n", __func__);
+		return NULL;
+	}
+
+#if IS_ENABLED(CONFIG_MTD_RAW_NAND) && IS_ENABLED(CONFIG_NAND_CADENCE)
+		struct nand_chip *chip = mtd_to_nand(syna_nand_mtd);
+
+		chip->bbt_options |= NAND_BBT_SCAN2NDPAGE;
+		syna_nand_fixup_boot_bbt(syna_nand_mtd);
+#elif IS_ENABLED(CONFIG_MTD_SPI_NAND) && IS_ENABLED(CONFIG_NAND_RANDOMIZER)
+		mv_nand_randomizer_init(mtd->erasesize, mtd->writesize,
+					mtd->oobsize, randomizer_buff,
+					SZ_RANDOMIZER_BUFF);
+		mtd->_read = syna_spinand_sw_randomizer_read_cb;
+		mtd->_write = syna_spinand_sw_randomizer_write_cb;
+#endif
+
+	return syna_nand_mtd;
+}
+#endif
+
 static int do_bootslot(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 {
 	int ab_mode;
@@ -991,3 +1208,56 @@ U_BOOT_CMD(bootslot, 3, 0, do_bootslot,
 	   "\tbootslot set a\n"
 );
 
+static int mount_ubifs(const char *pt)
+{
+	char cmd[128];
+	static char last_pt_ubifs[16];
+
+	if (strcmp(pt, last_pt_ubifs) == 0)
+		return 0;
+
+	snprintf(cmd, sizeof(cmd), "ubi part %s", pt);
+	if (run_command(cmd, 0))
+		return -1;
+
+	if (run_command("ubifsmount ubi0", 0))
+		return -1;
+
+	strcpy(last_pt_ubifs, pt);
+	return 0;
+}
+
+static int load_image_from_ubifs(const char *file, void *read_buffer,
+				 u32 read_bytes)
+{
+	char cmd[128];
+
+	snprintf(cmd, sizeof(cmd), "ubifsload 0x%lx %s %x",
+		 (uintptr_t)read_buffer, file, read_bytes);
+	if (run_command(cmd, 0))
+		return -1;
+
+	return 0;
+}
+
+int syna_nand_image_read(const char *cmd, void *read_buffer, u32 read_bytes)
+{
+	const char *pt_ubifs = NULL;
+	int ret = -1;
+
+	if ((strcmp(cmd, KERNEL_A_NAME) == 0) || (strcmp(cmd, KERNEL_B_NAME) == 0)) {
+		pt_ubifs = strcmp(cmd, KERNEL_A_NAME) == 0 ? ROOTFS_A : ROOTFS_B;
+		if (mount_ubifs(pt_ubifs) == 0) {
+			ret = load_image_from_ubifs(KERNEL_UBIFS_NAME,
+						    read_buffer, read_bytes);
+		} else {
+			printf("Mount %s fail\n", pt_ubifs);
+			run_command("reset", 0);
+		}
+	} else {
+		printf("Unknown image name %s\n", cmd);
+		run_command("reset", 0);
+	}
+
+	return ret;
+}

@@ -29,6 +29,8 @@
 #define BOOTSEL_DEFAULT			BOOTSEL_A
 #define BOOTSEL_INVALID			0xff
 
+#define IMG_HDR_MAGIC_NUMBER 0xD2ADA3F1
+
 enum android_boot_mode {
 	ANDROID_BOOT_MODE_NORMAL = 0,
 	ANDROID_BOOT_MODE_RECOVERY,
@@ -49,8 +51,11 @@ int f_mmc_get_part_from_table(const char *part_name);
 int f_mmc_get_part_index(int mmc_dev, const char *part_name);
 
 struct mtd_info *fb_spi_setup_mtd_dev(void);
+struct mtd_info *syna_nand_init(void);
 int syna_mtdparts_get_info_by_name(struct mtd_info *mtd, const char *name,
 				   struct disk_partition *info);
 enum android_boot_mode android_read_bootmode(void);
 int append_bootargs(const char *args);
 int android_check_bootflow(void);
+int syna_nand_image_read(const char *cmd, void *read_buffer, u32 read_bytes);
+int get_subimg_blks(int idx);
