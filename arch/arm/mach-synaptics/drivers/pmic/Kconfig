@@ -13,6 +13,23 @@ config SYNA_DOLPHIN_PMIC
 	depends on SYNA_SUBOOT && TARGET_DOLPHIN
 	default y
 
+choice
+	prompt "PMIC voltage step"
+	depends on SYNA_DOLPHIN_PMIC
+	default SYNA_PMIC_STEP_5000UV
+	help
+	  Select the leakage voltage tables matching the PMIC fitted to the
+	  board. These tables update the CPU and VCORE/GPU/NPU device tree
+	  OPP voltages;
+
+config SYNA_PMIC_STEP_5000UV
+	bool "5 mV"
+
+config SYNA_PMIC_STEP_12500UV
+	bool "12.5 mV"
+
+endchoice
+
 config SYNA_KLAMATH_PMIC
 	bool "Synaptics Klamath SoC pmic driver"
 	depends on SYNA_SUBOOT && TARGET_KLAMATH

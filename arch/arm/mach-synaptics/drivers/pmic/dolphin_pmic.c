@@ -93,12 +93,86 @@ static struct freq_leakage_table l_table_vcore_step5000uv[] = {
 	{0, NULL},
 };
 
+static struct leakage_table table_vcpu_l_step12500uv[] = {
+	{	600,  887500},
+	{	860,  850000},
+	{	1120, 825000},
+	{	1380, 812500},
+	{	1640, 812500},
+	{	1900, 800000},
+	{	2160, 787500},
+	{	2420, 775000},
+	{	2680, 762500},
+	{	3000, 762500},
+	{	0xffff, 762500},
+};
+
+static struct leakage_table table_vcpu_h_step12500uv[] = {
+	{	600,  987500},
+	{	860,  950000},
+	{	1120, 925000},
+	{	1380, 912500},
+	{	1640, 912500},
+	{	1900, 900000},
+	{	2160, 887500},
+	{	2420, 875000},
+	{	2680, 862500},
+	{	3000, 862500},
+	{	0xffff, 862500},
+};
+
+static struct freq_leakage_table l_table_vcpu_step12500uv[] = {
+	{1800, table_vcpu_l_step12500uv},
+	{2100, table_vcpu_h_step12500uv},
+	{0, NULL},
+};
+
+static struct leakage_table table_vcore_l_step12500uv[] = {
+	{	600,  887500},
+	{	860,  862500},
+	{	1120, 850000},
+	{	1380, 837500},
+	{	1640, 825000},
+	{	1900, 812500},
+	{	2160, 812500},
+	{	2420, 800000},
+	{	2680, 787500},
+	{	3000, 775000},
+	{	0xffff, 775000},
+};
+
+static struct leakage_table table_vcore_h_step12500uv[] = {
+	{	600,  912500},
+	{	860,  900000},
+	{	1120, 875000},
+	{	1380, 862500},
+	{	1640, 850000},
+	{	1900, 850000},
+	{	2160, 837500},
+	{	2420, 825000},
+	{	2680, 812500},
+	{	3000, 800000},
+	{	0xffff, 800000},
+};
+
+static struct freq_leakage_table l_table_vcore_step12500uv[] = {
+	{900, table_vcore_l_step12500uv},
+	{1100, table_vcore_h_step12500uv},
+	{0, NULL},
+};
+
 struct freq_leakage_table *get_vcpu_leakage_table(void)
 {
+	if (IS_ENABLED(CONFIG_SYNA_PMIC_STEP_12500UV))
+		return l_table_vcpu_step12500uv;
+
 	return l_table_vcpu_step5000uv;
 }
 
 struct freq_leakage_table *get_vcore_leakage_table(void)
 {
+	if (IS_ENABLED(CONFIG_SYNA_PMIC_STEP_12500UV))
+		return l_table_vcore_step12500uv;
+
 	return l_table_vcore_step5000uv;
 }
