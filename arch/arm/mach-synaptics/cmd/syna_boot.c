@@ -34,7 +34,6 @@
 #include "linux/kconfig.h"
 #include "mem_init.h"
 #include "tee_client.h"
-#include "spinand_drv.h"
 #include "misc_syna.h"
 
 #ifdef CONFIG_SYNA_GENX_V3
@@ -71,7 +70,7 @@ enum boot_type_t {
 	BOOT_TYPE_MMC,
 	BOOT_TYPE_SPI,
 	BOOT_TYPE_RAM,
-	BOOT_TYPE_SPINAND,
+	BOOT_TYPE_NAND,
 	BOOT_TYPE_INVALID = -1,
 };
 
@@ -93,9 +92,9 @@ static int read_image(enum boot_type_t boot_type, const char *pt_name,
 		break;
 #endif
 
-#ifdef CONFIG_MTD_SPI_NAND
-	case BOOT_TYPE_SPINAND:
-		ret = spi_nand_image_read(pt_name, buff, read_bytes);
+#if defined(CONFIG_MTD_SPI_NAND) || defined(CONFIG_MTD_RAW_NAND)
+	case BOOT_TYPE_NAND:
+		ret = syna_nand_image_read(pt_name, buff, read_bytes);
 		break;
 #endif
 
@@ -543,8 +542,8 @@ static enum boot_type_t get_boot_type(const char *name)
 	if (strcmp(name, "ram") == 0)
 		return BOOT_TYPE_RAM;
 
-	if (strcmp(name, "spinand") == 0)
-		return BOOT_TYPE_SPINAND;
+	if (strcmp(name, "nand") == 0)
+		return BOOT_TYPE_NAND;
 
 	return BOOT_TYPE_INVALID;
 }
@@ -599,7 +598,7 @@ static int do_syna_boot(struct cmd_tbl *cmdtp, int flag, int argc, char * const 
 		offset = simple_strtoul(argv[2], NULL, 16);
 		break;
 
-	case BOOT_TYPE_SPINAND:
+	case BOOT_TYPE_NAND:
 		ab_mode = BOOTSEL_A;
 		break;
 
@@ -654,9 +653,9 @@ static int do_bootspi(struct cmd_tbl *cmdtp, int flag, int argc, char * const ar
 #endif
 
 #ifdef CONFIG_CMD_SYNA_BOOTSPINAND
-static int do_bootspinand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
+static int do_bootnand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 {
-	return run_command("syna_boot spinand", 0);
+	return run_command("syna_boot nand", 0);
 }
 #endif
 
@@ -688,8 +687,8 @@ U_BOOT_CMD(bootspi, 1, 0, do_bootspi,
 #endif
 
 #ifdef CONFIG_CMD_SYNA_BOOTSPINAND
-U_BOOT_CMD(bootspinand, 1, 0, do_bootspinand,
-	   "u-boot boot linux from SPI NAND\n",
+U_BOOT_CMD(bootspinand, 1, 0, do_bootnand,
+	   "u-boot boot linux from NAND\n",
 	   ""
 );
 #endif
@@ -701,7 +700,7 @@ U_BOOT_CMD(bootram, 2, 0, do_bootram,
 
 U_BOOT_CMD(syna_boot, 3, 0, do_syna_boot,
 	   "Syna u-boot boot linux\n",
-	   "mmc/spinand\n"
+	   "mmc/nand\n"
 	   "syna_boot spi/ram offset\n"
 );
 
