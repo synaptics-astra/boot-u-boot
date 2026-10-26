@@ -2640,3 +2640,169 @@ void board_nand_init(void)
 		pr_err("Failed to initialize Cadence NAND controller. (error %d)\n",
 		       ret);
 }
+
+static struct mtd_info *cdns_nand_get_mtd(void)
+{
+	struct mtd_info *mtd;
+
+	mtd_probe_devices();
+
+	mtd_for_each_device(mtd) {
+		if (!mtd_is_partition(mtd) &&
+		    (mtd->type == MTD_NANDFLASH ||
+		     mtd->type == MTD_MLCNANDFLASH))
+			return mtd;
+	}
+
+	return NULL;
+}
+
+static struct {
+	bool valid;
+	u32 avail_oob_size;
+	u8 bbm_len;
+} cdns_nand_saved_oob;
+
+static int do_cdns_nand(struct cmd_tbl *cmdtp, int flag, int argc,
+			char *const argv[])
+{
+	struct mtd_info *mtd = cdns_nand_get_mtd();
+	struct nand_chip *chip;
+	struct cdns_nand_chip *cdns_chip;
+	struct cadence_nand_info *cadence;
+	unsigned long val;
+	u32 reg;
+
+	if (!mtd) {
+		printf("cdns_nand: no raw NAND MTD device found\n");
+		return CMD_RET_FAILURE;
+	}
+
+	if (argc != 3)
+		return CMD_RET_USAGE;
+
+	chip = mtd_to_nand(mtd);
+	cdns_chip = to_cdns_nand_chip(chip);
+	cadence = to_cadence_nand_info(chip->controller);
+	val = simple_strtoul(argv[2], NULL, 0);
+
+	if (!strcmp(argv[1], "oobsize")) {
+		if (!strcmp(argv[2], "restore")) {
+			if (!cdns_nand_saved_oob.valid) {
+				printf("cdns_nand: nothing saved, oobsize unchanged\n");
+				return CMD_RET_SUCCESS;
+			}
+			cdns_chip->avail_oob_size =
+				cdns_nand_saved_oob.avail_oob_size;
+			cdns_chip->bbm_len = cdns_nand_saved_oob.bbm_len;
+			debug("cdns_nand: restored avail_oob_size=%u bbm_len=%u\n",
+			      cdns_chip->avail_oob_size, cdns_chip->bbm_len);
+		} else {
+			if (val > mtd->oobsize) {
+				printf("cdns_nand: oobsize %lu out of range (0-%u)\n",
+				       val, mtd->oobsize);
+				return CMD_RET_USAGE;
+			}
+			if (!cdns_nand_saved_oob.valid) {
+				cdns_nand_saved_oob.avail_oob_size =
+					cdns_chip->avail_oob_size;
+				cdns_nand_saved_oob.bbm_len =
+					cdns_chip->bbm_len;
+				cdns_nand_saved_oob.valid = true;
+			}
+			cdns_chip->avail_oob_size = val;
+			if (!val)
+				cdns_chip->bbm_len = 0;
+			debug("cdns_nand: changed avail_oob_size=%u bbm_len=%u\n",
+			      cdns_chip->avail_oob_size, cdns_chip->bbm_len);
+		}
+
+		cadence->curr_trans_type = -1;
+		debug("cdns_nand: avail_oob_size=%u bbm_len=%u\n",
+		      cdns_chip->avail_oob_size, cdns_chip->bbm_len);
+	} else if (!strcmp(argv[1], "ecc.scrambler")) {
+		if (!strcmp(argv[2], "restore"))
+			val = IS_ENABLED(CONFIG_NAND_CADENCE_SCRAMBLER) ? 1 : 0;
+		else if (val > 1)
+			return CMD_RET_USAGE;
+		if (cadence_nand_wait_for_value(cadence, CTRL_STATUS,
+						TIMEOUT_US,
+						CTRL_STATUS_CTRL_BUSY, true))
+			return CMD_RET_FAILURE;
+		reg = readl_relaxed(cadence->reg + ECC_CONFIG_0);
+		if (val) {
+			reg |= ECC_CONFIG_0_SCRAMBLER_EN;
+			reg &= ~ECC_CONFIG_0_ERASE_DET_EN;
+		} else {
+			reg &= ~ECC_CONFIG_0_SCRAMBLER_EN;
+			reg |= ECC_CONFIG_0_ERASE_DET_EN;
+		}
+		writel_relaxed(reg, cadence->reg + ECC_CONFIG_0);
+		debug("cdns_nand: ECC_CONFIG_0=0x%08x (scrambler %lu)\n",
+		      reg, val);
+	} else if (!strcmp(argv[1], "ecc.erasedet")) {
+		struct mtd_oob_ops ops;
+		u8 *tmp;
+
+		if (!strcmp(argv[2], "restore"))
+			val = IS_ENABLED(CONFIG_NAND_CADENCE_SCRAMBLER) ? 0 : 1;
+
+		if (val > 1)
+			return CMD_RET_USAGE;
+
+		if (!cadence->selected_chip) {
+			tmp = malloc(mtd->writesize);
+			if (!tmp)
+				return CMD_RET_FAILURE;
+			memset(&ops, 0, sizeof(ops));
+			ops.len = mtd->writesize;
+			ops.datbuf = tmp;
+			mtd_read_oob(mtd, 0, &ops);
+			free(tmp);
+		}
+		if (cadence_nand_wait_for_value(cadence, CTRL_STATUS,
+						TIMEOUT_US,
+						CTRL_STATUS_CTRL_BUSY, true))
+			return CMD_RET_FAILURE;
+		reg = readl_relaxed(cadence->reg + ECC_CONFIG_0);
+		if (val)
+			reg |= ECC_CONFIG_0_ERASE_DET_EN;
+		else
+			reg &= ~ECC_CONFIG_0_ERASE_DET_EN;
+		writel_relaxed(reg, cadence->reg + ECC_CONFIG_0);
+		debug("cdns_nand: ECC_CONFIG_0=0x%08x (erase_det %lu)\n",
+		      reg, val);
+	} else if (!strcmp(argv[1], "ecc.enable")) {
+		if (val > 1)
+			return CMD_RET_USAGE;
+		if (cadence_nand_wait_for_value(cadence, CTRL_STATUS,
+						TIMEOUT_US,
+						CTRL_STATUS_CTRL_BUSY, true))
+			return CMD_RET_FAILURE;
+		reg = readl_relaxed(cadence->reg + ECC_CONFIG_0);
+		if (val)
+			reg |= ECC_CONFIG_0_ECC_EN;
+		else
+			reg &= ~ECC_CONFIG_0_ECC_EN;
+		writel_relaxed(reg, cadence->reg + ECC_CONFIG_0);
+		debug("cdns_nand: ECC_CONFIG_0=0x%08x (ecc_en %lu)\n",
+		      reg, val);
+	} else {
+		return CMD_RET_USAGE;
+	}
+
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(cdns_nand, 3, 0, do_cdns_nand,
+	   "Cadence HPNFC ECC/OOB controls",
+	   "oobsize <bytes>|restore - set available OOB size (0\n"
+	   "    OOB/BBM); restore brings back\n"
+	   "    the values saved by the first change\n"
+	   "cdns_nand ecc.scrambler <0|1|restore> - set ECC scrambler bit;\n"
+	   "    restore brings back.\n"
+	   "    erase detection is paired automatically (off with SCR,\n"
+	   "    on without), so no separate erasedet command is needed\n"
+	   "cdns_nand ecc.erasedet <0|1> - set erase detection bit directly;\n"
+	   "cdns_nand ecc.enable <0|1> - set ecc enable bit directly"
+);
