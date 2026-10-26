@@ -199,6 +199,16 @@ config NAND_CADENCE
 	  Enable the driver for NAND flash on platforms using a Cadence NAND
 	  controller as a DT device.
 
+config NAND_CADENCE_SCRAMBLER
+	bool "Cadence NAND HW scrambler"
+	depends on NAND_CADENCE
+	default y
+	help
+	  Enable the hardware scrambler in the Cadence NAND controller instead
+	  of using the software randomizer. This is used for raw NAND devices
+	  that depend on the controller's built-in data scrambling and ECC flow,
+	  and it avoids the SW randomizer path during boot and page reads/writes.
+
 config NAND_DENALI
 	bool
 	select SYS_NAND_SELF_INIT

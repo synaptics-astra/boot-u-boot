@@ -130,6 +130,8 @@
 #define ECC_CONFIG_0                 0x0428
 /* Correction strength. */
 #define ECC_CONFIG_0_CORR_STR        GENMASK(10, 8)
+/* Data scrambler enable. */
+#define ECC_CONFIG_0_SCRAMBLER_EN    BIT(4)
 /* Enable erased pages detection mechanism. */
 #define ECC_CONFIG_0_ERASE_DET_EN    BIT(1)
 /* Enable controller ECC check bits generation and correction. */

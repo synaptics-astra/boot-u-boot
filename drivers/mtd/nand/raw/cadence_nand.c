@@ -31,8 +31,10 @@
  * TO ANY PARTY SHALL NOT EXCEED ONE HUNDRED U.S. DOLLARS.
  */
 
+#include "linux/kconfig.h"
 #include <cadence-nand.h>
 #include <clk.h>
+#include <command.h>
 #include <dm.h>
 #include <hang.h>
 #include <malloc.h>
@@ -52,6 +54,11 @@
 #include <linux/ioport.h>
 #include <linux/printk.h>
 #include <linux/sizes.h>
+#include <linux/mtd/mtd.h>
+#include <linux/mtd/rawnand.h>
+#include <mtd.h>
+#include <string.h>
+#include <vsprintf.h>
 
 static void dwcmshc_reset_phy(struct cadence_nand_info *cadence, int rst)
 {
@@ -551,7 +558,11 @@ static int cadence_nand_cdma_finish(struct cadence_nand_info *cadence)
 	if (desc_ptr->status & CDMA_CS_FAIL) {
 		status = cadence_nand_check_desc_error(cadence,
 						       desc_ptr->status);
-		dev_err(cadence->dev, ":CDMA error %x\n", desc_ptr->status);
+		/* Blank pages (rescued by the read-path fallback) and
+		 * bad-block probes fail descriptors routinely; the callers
+		 * report when it actually matters.
+		 */
+		dev_dbg(cadence->dev, ":CDMA error %x\n", desc_ptr->status);
 	} else if (desc_ptr->status & CDMA_CS_COMP) {
 		/* Descriptor finished with no errors. */
 		if (desc_ptr->command_flags & CDMA_CF_CONT) {
@@ -948,7 +959,13 @@ static int cadence_nand_select_target(struct nand_chip *chip)
 	cadence_nand_set_ecc_strength(cadence,
 				      cdns_chip->corr_str_idx);
 
-	cadence_nand_set_erase_detection(cadence, true,
+	/* Paired with SCRAMBLER_EN: erase detection
+	 * must stay off while the scrambler is on (blank pages are handled
+	 * by the read-path software fallback instead).
+	 */
+	cadence_nand_set_erase_detection(cadence,
+					 !(readl_relaxed(cadence->reg + ECC_CONFIG_0) &
+								 ECC_CONFIG_0_SCRAMBLER_EN),
 					 chip->ecc.strength);
 
 	cadence->curr_trans_type = -1;
@@ -1223,6 +1240,96 @@ static int cadence_nand_write_oob_raw(struct mtd_info *mtd, struct nand_chip *ch
 	return cadence_nand_write_page_raw(mtd, chip, NULL, true, page);
 }
 
+int cadence_nand_read_phys_page(struct mtd_info *mtd, int page, u8 *buf)
+{
+	struct nand_chip *chip = mtd_to_nand(mtd);
+	struct cadence_nand_info *cadence = to_cadence_nand_info(chip->controller);
+	struct cdns_nand_chip *cdns_chip = to_cdns_nand_chip(chip);
+	u32 size = mtd->writesize + mtd->oobsize;
+	u32 reg;
+	int status;
+
+	status = cadence_nand_select_target(chip);
+	if (status)
+		return status;
+
+	if (cadence_nand_wait_for_value(cadence, CTRL_STATUS,
+					TIMEOUT_US,
+					CTRL_STATUS_CTRL_BUSY, true))
+		return -ETIMEDOUT;
+
+	reg = readl_relaxed(cadence->reg + ECC_CONFIG_0);
+	writel_relaxed(reg & ~ECC_CONFIG_0_SCRAMBLER_EN,
+		       cadence->reg + ECC_CONFIG_0);
+
+	cadence_nand_set_skip_bytes_conf(cadence, 0, 0, 0);
+
+	cadence_nand_prepare_data_size(mtd, TT_RAW_PAGE);
+	status = cadence_nand_cdma_transfer(cadence,
+					    cdns_chip->cs[chip->cur_cs],
+					    page, cadence->buf, NULL,
+					    size, 0, DMA_FROM_DEVICE, false);
+
+	writel_relaxed(reg, cadence->reg + ECC_CONFIG_0);
+
+	switch (status) {
+	case STAT_ERASED:
+	case STAT_OK:
+		break;
+	default:
+		return -EIO;
+	}
+
+	memcpy(buf, cadence->buf, size);
+
+	return 0;
+}
+
+static int cadence_nand_check_blank(struct mtd_info *mtd, int page)
+{
+	struct nand_chip *chip = mtd_to_nand(mtd);
+	struct cadence_nand_info *cadence = to_cadence_nand_info(chip->controller);
+	u32 reg;
+	int ret;
+	int erased;
+	int total = 0;
+
+	if (cadence_nand_wait_for_value(cadence, CTRL_STATUS,
+					TIMEOUT_US,
+					CTRL_STATUS_CTRL_BUSY, true))
+		return -EBADMSG;
+
+	reg = readl_relaxed(cadence->reg + ECC_CONFIG_0);
+	writel_relaxed(reg & ~ECC_CONFIG_0_SCRAMBLER_EN,
+		       cadence->reg + ECC_CONFIG_0);
+
+	ret = cadence_nand_read_phys_page(mtd, page, cadence->buf);
+
+	writel_relaxed(reg, cadence->reg + ECC_CONFIG_0);
+
+	if (ret)
+		return -EBADMSG;
+
+	erased = nand_check_erased_ecc_chunk(cadence->buf,
+					     chip->ecc.size + chip->ecc.bytes,
+					     NULL, 0, NULL, 0,
+					     chip->ecc.strength);
+	if (erased < 0)
+		return erased;
+	total = erased;
+
+	erased = nand_check_erased_ecc_chunk(cadence->buf + chip->ecc.size +
+					     chip->ecc.bytes,
+					     mtd->writesize + mtd->oobsize -
+					     chip->ecc.size - chip->ecc.bytes,
+					     NULL, 0, NULL, 0,
+					     chip->ecc.strength);
+	if (erased < 0)
+		return erased;
+
+	return total + erased;
+}
+
 static int cadence_nand_read_page(struct mtd_info *mtd, struct nand_chip *chip,
 				  u8 *buf, int oob_required, int page)
 {
@@ -1278,8 +1385,23 @@ static int cadence_nand_read_page(struct mtd_info *mtd, struct nand_chip *chip,
 
 	switch (status) {
 	case STAT_ECC_UNCORR:
-		mtd->ecc_stats.failed++;
-		ecc_err_count++;
+		if (IS_ENABLED(CONFIG_NAND_CADENCE_SCRAMBLER)) {
+			int erased;
+
+			erased = cadence_nand_check_blank(mtd, page);
+			if (erased >= 0) {
+				memset(buf, 0xff, mtd->writesize);
+				if (oob_required)
+					memset(chip->oob_poi, 0xff, mtd->oobsize);
+				mtd->ecc_stats.corrected += erased;
+				ecc_err_count = erased;
+				break;
+			}
+			mtd->ecc_stats.failed++;
+		} else {
+			mtd->ecc_stats.failed++;
+			ecc_err_count++;
+		}
 		break;
 	case STAT_ECC_CORR:
 		ecc_err_count = FIELD_GET(CDMA_CS_MAXERR,
@@ -1934,6 +2056,7 @@ static int cadence_nand_attach_chip(struct nand_chip *chip)
 	static struct nand_ecclayout nand_oob;
 	u32 ecc_size;
 	struct mtd_info *mtd = nand_to_mtd(chip);
+	u32 reg;
 	int ret;
 
 	if (chip->options & NAND_BUSWIDTH_16) {
@@ -1992,7 +2115,14 @@ static int cadence_nand_attach_chip(struct nand_chip *chip)
 	cadence_nand_set_ecc_strength(cadence,
 				      cdns_chip->corr_str_idx);
 
-	cadence_nand_set_erase_detection(cadence, true,
+	reg = readl_relaxed(cadence->reg + ECC_CONFIG_0);
+	if (IS_ENABLED(CONFIG_NAND_CADENCE_SCRAMBLER))
+		reg |= ECC_CONFIG_0_SCRAMBLER_EN;
+	else
+		reg &= ~ECC_CONFIG_0_SCRAMBLER_EN;
+	writel_relaxed(reg, cadence->reg + ECC_CONFIG_0);
+
+	cadence_nand_set_erase_detection(cadence, !IS_ENABLED(CONFIG_NAND_CADENCE_SCRAMBLER),
 					 chip->ecc.strength);
 
 	dev_dbg(cadence->dev,
