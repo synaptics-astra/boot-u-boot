@@ -27,7 +27,7 @@
 #define GICC_BASE       0xf7e5a000
 
 #ifdef CONFIG_SYNA_RESCUE_MODE
-#ifdef CONFIG_CMD_SYNA_SPINAND_BURNING
+#ifdef CONFIG_CMD_SYNA_NAND_BURNING
 #define CFG_EXTRA_ENV_SETTINGS \
 	"usb_pgood_delay=3000\0" \
 	"upgrade_available=0\0" \

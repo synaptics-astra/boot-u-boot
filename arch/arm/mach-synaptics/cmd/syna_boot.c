@@ -652,7 +652,7 @@ static int do_bootspi(struct cmd_tbl *cmdtp, int flag, int argc, char * const ar
 }
 #endif
 
-#ifdef CONFIG_CMD_SYNA_BOOTSPINAND
+#ifdef CONFIG_CMD_SYNA_BOOTNAND
 static int do_bootnand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 {
 	return run_command("syna_boot nand", 0);
@@ -686,8 +686,8 @@ U_BOOT_CMD(bootspi, 1, 0, do_bootspi,
 );
 #endif
 
-#ifdef CONFIG_CMD_SYNA_BOOTSPINAND
-U_BOOT_CMD(bootspinand, 1, 0, do_bootnand,
+#ifdef CONFIG_CMD_SYNA_BOOTNAND
+U_BOOT_CMD(bootnand, 1, 0, do_bootnand,
 	   "u-boot boot linux from NAND\n",
 	   ""
 );

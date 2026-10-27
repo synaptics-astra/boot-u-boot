@@ -8,9 +8,9 @@ config CMD_SYNA_BOOTSPI
 	bool "Enable boot Linux from SPI NOR"
 	depends on SYNA_SPI_SUBOOT
 
-config CMD_SYNA_BOOTSPINAND
-	bool "Enable boot Linux from SPI NAND"
-	depends on SYNA_SPINAND_SUBOOT
+config CMD_SYNA_BOOTNAND
+	bool "Enable boot Linux from NAND"
+	depends on SYNA_NAND_SUBOOT
 
 config CMD_SYNA_FDT_UPDATE
 	bool "Enable FDT update before booting Kernel"
@@ -31,7 +31,7 @@ config CMD_SYNA_SRAM_BUF
 config CMD_SYNA_MTDPARTS
 	default y
 	bool "Enable MTD parts in version table format"
-	depends on (SYNA_SPI_SUBOOT || SYNA_SPINAND_SUBOOT)
+	depends on (SYNA_SPI_SUBOOT || SYNA_NAND_SUBOOT)
 
 config CMD_SYNA_FLASH
 	default y
@@ -42,7 +42,7 @@ config CMD_SYNA_SPI_BURNING
 	bool "Enable burning image to spi flash"
 	depends on MTD_NOR_FLASH
 
-config CMD_SYNA_SPINAND_BURNING
-	bool "Enable burning image to spinand flash"
-	depends on MTD_SPI_NAND
+config CMD_SYNA_NAND_BURNING
+	bool "Enable burning image to nand flash"
+	depends on MTD_RAW_NAND || MTD_SPI_NAND
 endmenu
