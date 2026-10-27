@@ -41,11 +41,11 @@
 #include <u-boot/crc.h>
 #include "linux/kconfig.h"
 #include "misc_syna.h"
-#include "spinand_drv.h"
 #include "../include/getopt.h"
+#include "fastboot_syna.h"
+#include "nand_randomizer.h"
 
 #define UNUSED(var) ((void)(var))
-#define NAND_BOOT_PARTITION_SIZE 0x80000
 #define MAX_BLK_SIZE 0x100000
 
 static u32 blk_buf[MAX_BLK_SIZE / 4];
@@ -54,6 +54,61 @@ static u32 g_block_size;
 static u32 g_page_size;
 static u32 g_oob_size;
 static u32 g_ecc_strength;
+
+static bool nand_should_check_bad_block(u32 offset)
+{
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+	return offset >= g_block_size + 8 * CONFIG_NAND_BOOT_PARTITION_SIZE;
+#else
+	return true;
+#endif
+}
+
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+static int syna_burn_policy_by_name(const char *name)
+{
+	int ret;
+
+	if (!strcmp(name, BLOCK0)) {
+		ret = run_command("cdns_nand ecc.scrambler 0", 0);
+		if (ret)
+			return ret;
+		ret = run_command("cdns_nand ecc.enable 0", 0);
+		if (ret)
+			return ret;
+		ret = run_command("cdns_nand ecc.erasedet 0", 0);
+		if (ret)
+			return ret;
+		ret = run_command("cdns_nand oobsize 0", 0);
+	} else {
+		ret = run_command("cdns_nand ecc.scrambler restore", 0);
+		if (ret)
+			return ret;
+		ret = run_command("cdns_nand ecc.enable 1", 0);
+		if (ret)
+			return ret;
+		if (!strcmp(name, IMG2_NAME)) {
+			ret = run_command("cdns_nand oobsize 0", 0);
+			if (ret)
+				return ret;
+			ret = run_command("cdns_nand ecc.erasedet 0", 0);
+		} else {
+			ret = run_command("cdns_nand oobsize restore", 0);
+		}
+	}
+	if (ret)
+		return ret;
+
+	return 0;
+}
+
+static void syna_burn_policy_restore(void)
+{
+	run_command("cdns_nand ecc.scrambler restore", 0);
+	run_command("cdns_nand ecc.enable 1", 0);
+	run_command("cdns_nand oobsize restore", 0);
+}
+#endif
 
 static const char *find_str_in_list(const char *list, const char *str, int split)
 {
@@ -96,6 +151,203 @@ static const char *get_data_type_name(enum data_type_t_ data_type)
 	}
 }
 
+#define MAX_PAGE_SIZE 8192
+
+static u8 sw_random_buf[MAX_PAGE_SIZE];
+static u8 sw_random_tmp_buf[MAX_PAGE_SIZE];
+static u32 nonrandom_blks;
+
+static void detect_randomized_blks(struct img_hdr_t *img_ptr)
+{
+	nonrandom_blks = img_ptr->sub_image[0].chip_num_blocks +
+		img_ptr->sub_image[1].chip_num_blocks;
+}
+
+static bool is_block_randomized(struct mtd_info *mtd, u32 addr)
+{
+	return addr / mtd->erasesize >= nonrandom_blks;
+}
+
+static int syna_nand_sw_randomizer_read(u32 offset, u32 size, u32 addr)
+{
+	int ret = -1;
+	size_t rw_size;
+	struct mtd_info *mtd;
+	int i = 0;
+	u32 page_cnt = 0, remain = 0;
+	u8 *buf = NULL;
+	u32 randomized_length = 0;
+	bool randomized = 0;
+
+	mtd = syna_nand_init();
+	if (!mtd) {
+		printf("%s: NAND init failed\n", __func__);
+		return -1;
+	}
+
+	if (IS_ENABLED(CONFIG_NAND_RANDOMIZER)) {
+		randomized = is_block_randomized(mtd, offset);
+		if (!randomized) {
+			ret = mtd_read(mtd, offset, size, &rw_size, (void *)(uintptr_t)addr);
+			if (ret || rw_size != size) {
+				printf("read failed at 0x%x\n", offset);
+				return ret ? ret : -EIO;
+			}
+			return 0;
+		}
+		page_cnt = size / mtd->writesize;
+		remain = size % mtd->writesize;
+		if (remain > 0)
+			page_cnt++;
+		for (i = 0; i < page_cnt; i++) {
+			ret = mtd_read(mtd, offset, mtd->writesize, &rw_size,
+				       (void *)(uintptr_t)sw_random_buf);
+			if (ret || rw_size != mtd->writesize) {
+				printf("read failed at 0x%x\n", offset);
+				return ret ? ret : -EIO;
+			}
+
+			if (i == page_cnt - 1 && remain > 0)
+				buf = sw_random_tmp_buf;
+			else
+				buf = (void *)(uintptr_t)addr;
+
+			randomized_length =
+				mv_nand_randomizer_randomize_page(offset,
+								  sw_random_buf, NULL, buf, NULL);
+
+			if (randomized_length != mtd->writesize) {
+				printf("randomizer failed at 0x%x\n", offset);
+				printf("%s %d randomized_length=%u, expected=%u\n", __func__,
+				       __LINE__, randomized_length, mtd->writesize);
+				return -1;
+			}
+			if (i == page_cnt - 1 && remain > 0)
+				memcpy((void *)(uintptr_t)addr, (void *)(uintptr_t)buf, remain);
+
+			offset += mtd->writesize;
+			addr += mtd->writesize;
+		}
+	} else {
+		ret = mtd_read(mtd, offset, size, &rw_size, (void *)(uintptr_t)addr);
+		if (ret || rw_size != size) {
+			printf("read failed at 0x%x\n", offset);
+			return ret ? ret : -EIO;
+		}
+	}
+
+	return 0;
+}
+
+static int syna_nand_sw_randomizer_write(u32 offset, u32 size, u32 addr)
+{
+	int ret = -1;
+	size_t rw_size;
+	struct mtd_info *mtd;
+	int i = 0;
+	u32 page_cnt = 0, remain = 0;
+	u8 *buf = NULL;
+	u32 randomized = 0;
+	u32 randomized_length = 0;
+
+	mtd = syna_nand_init();
+	if (!mtd) {
+		printf("%s: NAND init failed\n", __func__);
+		return -1;
+	}
+
+	if (IS_ENABLED(CONFIG_NAND_RANDOMIZER)) {
+		randomized = is_block_randomized(mtd, offset);
+		if (!randomized) {
+			ret = mtd_write(mtd, offset, size, &rw_size, (void *)(uintptr_t)addr);
+			if (ret || rw_size != size) {
+				printf("write failed at 0x%x\n", offset);
+				return ret ? ret : -EIO;
+			}
+			return 0;
+		}
+		page_cnt = size / mtd->writesize;
+		remain = size % mtd->writesize;
+		if (remain > 0)
+			page_cnt++;
+		for (i = 0; i < page_cnt; i++) {
+			if (i == page_cnt - 1 && remain > 0) {
+				buf = sw_random_tmp_buf;
+				ret = mtd_read(mtd, offset, mtd->writesize, &rw_size,
+					       (void *)(uintptr_t)sw_random_buf);
+				if (ret || rw_size != mtd->writesize) {
+					printf("read failed for rmw at 0x%x\n", offset);
+					return ret ? ret : -EIO;
+				}
+				randomized_length =
+				mv_nand_randomizer_randomize_page(offset,
+								  sw_random_buf, NULL, buf, NULL);
+				if (randomized_length != mtd->writesize) {
+					printf("randomizer failed at 0x%x\n", offset);
+					printf("%s %d randomized_length=%u, expected=%u\n",
+					       __func__, __LINE__,
+					       randomized_length, mtd->writesize);
+					return -1;
+				}
+				memcpy((void *)buf, (void *)(uintptr_t)addr, remain);
+			} else {
+				buf = (void *)(uintptr_t)addr;
+			}
+			randomized_length =
+				mv_nand_randomizer_randomize_page(offset,
+								  buf, NULL, sw_random_buf, NULL);
+			if (randomized_length != mtd->writesize) {
+				printf("randomizer failed at 0x%x\n", offset);
+				printf("%s %d randomized_length=%u, expected=%u\n", __func__,
+				       __LINE__, randomized_length, mtd->writesize);
+				return -1;
+			}
+
+			ret = mtd_write(mtd, offset, mtd->writesize, &rw_size,
+					(void *)(uintptr_t)sw_random_buf);
+			if (ret || rw_size != mtd->writesize) {
+				printf("write failed at 0x%x\n", offset);
+				return ret ? ret : -EIO;
+			}
+
+			offset += mtd->writesize;
+			addr += mtd->writesize;
+		}
+	} else {
+		ret = mtd_write(mtd, offset, size, &rw_size, (void *)(uintptr_t)addr);
+		if (ret || rw_size != size) {
+			printf("write failed at 0x%x\n", offset);
+			return ret ? ret : -EIO;
+		}
+	}
+
+	return 0;
+}
+
+static int nand_burn_read(struct mtd_info *mtd, u32 offset, u32 size, void *buf)
+{
+	size_t retlen;
+	int ret;
+
+	if (IS_ENABLED(CONFIG_MTD_SPI_NAND) && IS_ENABLED(CONFIG_NAND_RANDOMIZER))
+		return syna_nand_sw_randomizer_read(offset, size, (u32)(uintptr_t)buf);
+
+	ret = mtd_read(mtd, offset, size, &retlen, buf);
+	return ret ? ret : (retlen == size ? 0 : -EIO);
+}
+
+static int nand_burn_write(struct mtd_info *mtd, u32 offset, u32 size, const void *buf)
+{
+	size_t retlen;
+	int ret;
+
+	if (IS_ENABLED(CONFIG_MTD_SPI_NAND) && IS_ENABLED(CONFIG_NAND_RANDOMIZER))
+		return syna_nand_sw_randomizer_write(offset, size, (u32)(uintptr_t)buf);
+
+	ret = mtd_write(mtd, offset, size, &retlen, buf);
+	return ret ? ret : (retlen == size ? 0 : -EIO);
+}
+
 int do_nand_write(u32 addr,
 		  u32 offset, u32 boundary,
 		  u32 size, char skip_bad, char verify)
@@ -108,9 +360,9 @@ int do_nand_write(u32 addr,
 	u32 bytes_left = size;
 	const char *buf = (const char *)(uintptr_t)addr;
 
-	mtd = xspi_nand_init();
+	mtd = syna_nand_init();
 	if (!mtd) {
-		printf("%s xspi nand init failed\n", __func__);
+		printf("%s: NAND init failed\n", __func__);
 		return -1;
 	}
 
@@ -135,13 +387,13 @@ write_block:
 			}
 		}
 
-		ret = syna_spinand_write(rw_offset, rw_size, (u32)(u64)buf);
+		ret = nand_burn_write(mtd, rw_offset, rw_size, buf);
 		if (ret) {
-			printf("syna_spinand_write failed at 0x%x\n", rw_offset);
+			printf("mtd_write failed at 0x%x\n", rw_offset);
 			return ret;
 		} else if (verify) {
 read_block:
-			ret = syna_spinand_read(rw_offset, rw_size, (u32)(u64)blk_buf);
+			ret = nand_burn_read(mtd, rw_offset, rw_size, blk_buf);
 			if (ret) {
 				if (retry++ < 3) {
 					printf("read failed at 0x%x, retry %u...\n",
@@ -204,29 +456,55 @@ int do_nand_erase(u32 offset, u32 blks)
 	u32 erase_offset;
 	u32 boundary;
 
-	mtd = xspi_nand_init();
+	mtd = syna_nand_init();
 	if (!mtd) {
-		printf("%s xspi nand init failed\n", __func__);
+		printf("%s: NAND init failed\n", __func__);
 		return -1;
 	}
+
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+	run_command("cdns_nand ecc.scrambler 0", 0);
+#endif
 
 	//erase partition blks
 	boundary = offset + blks * g_block_size;
 	for (erase_offset = offset; erase_offset < boundary; erase_offset += g_block_size) {
-		while (mtd->_block_isbad(mtd, erase_offset)) {
+		while (erase_offset < boundary &&
+		       nand_should_check_bad_block(erase_offset) &&
+			       mtd->_block_isbad(mtd, erase_offset)) {
 			printf("\nskip bad block at 0x%08x\n", erase_offset);
 			erase_offset += g_block_size;
-			continue;
 		}
+		if (erase_offset >= boundary)
+			break;
+
 		erase_op.mtd = mtd;
 		erase_op.addr = erase_offset;
 		erase_op.len = g_block_size;
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+		if (!nand_should_check_bad_block(erase_offset))
+			erase_op.scrub = 1;
+		else
+			erase_op.scrub = 0;
+#endif
 		ret = mtd_erase(mtd, &erase_op);
 		if (ret) {
+			if (!nand_should_check_bad_block(erase_offset)) {
+				printf("Ignore erase failure in boot area at 0x%x\n",
+				       erase_offset);
+				continue;
+			}
 			printf("Erase failed at 0x%x\n", erase_offset);
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+			run_command("cdns_nand ecc.scrambler restore", 0);
+#endif
 			return ret;
 		}
 	}
+
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+	run_command("cdns_nand ecc.scrambler restore", 0);
+#endif
 
 	return 0;
 }
@@ -283,7 +561,7 @@ write_block:
 			if (ret || rw_size_out != len) {
 				printf("legacy layout mtd_write failed at physical page %u\n",
 				       block_page_start + (write_offset / 2048));
-				return ret;
+				return ret ? ret : -EIO;
 			}
 			write_offset += len;
 		}
@@ -298,8 +576,8 @@ write_block:
 					2048 : (rw_size - verify_offset);
 				u32 phys_page = block_page_start + (verify_offset / 2048);
 read_block:
-				ret = syna_spinand_read(phys_page * mtd->writesize,
-							mtd->writesize, (u32)(u64)blk_buf);
+				ret = nand_burn_read(mtd, phys_page * mtd->writesize,
+						     mtd->writesize, blk_buf);
 				if (ret) {
 					if (retry++ < 3) {
 						printf("read failed at physical page %u\n",
@@ -365,9 +643,9 @@ static int burn_sub_image_inc(struct sub_img_info_t *img_hdr, const char *img_bu
 	u32 boundary = 0;
 	struct mtd_info *mtd;
 
-	mtd = xspi_nand_init();
+	mtd = syna_nand_init();
 	if (!mtd) {
-		printf("%s xspi nand init failed\n", __func__);
+		printf("%s: NAND init failed\n", __func__);
 		return -1;
 	}
 
@@ -381,24 +659,25 @@ static int burn_sub_image_inc(struct sub_img_info_t *img_hdr, const char *img_bu
 	boundary = (img_hdr->chip_start_blkind + img_hdr->chip_num_blocks) * block_size;
 
 	if (strcmp((char *)img_hdr->name, IMG2_NAME) == 0) {//prebootloader
-		if (block_size > NAND_BOOT_PARTITION_SIZE ||
-		    NAND_BOOT_PARTITION_SIZE % block_size ||
-		    img_hdr->chip_num_blocks % (NAND_BOOT_PARTITION_SIZE / block_size)) {
+		if (block_size > CONFIG_NAND_BOOT_PARTITION_SIZE ||
+		    CONFIG_NAND_BOOT_PARTITION_SIZE % block_size ||
+		    img_hdr->chip_num_blocks % (CONFIG_NAND_BOOT_PARTITION_SIZE / block_size)) {
 			printf("invalid boot partition size 0x%x(block_size = 0x%x)\n",
-			       NAND_BOOT_PARTITION_SIZE, block_size);
+			       CONFIG_NAND_BOOT_PARTITION_SIZE, block_size);
 			return -1;
 		}
 
-		if (img_hdr->size > NAND_BOOT_PARTITION_SIZE) {
+		if (img_hdr->size > CONFIG_NAND_BOOT_PARTITION_SIZE) {
 			printf("%s size %u is bigger than boot partition size.\n",
 			       img_hdr->name, (u32)img_hdr->size);
 			return -1;
 		}
 
-		u32 step_size = NAND_BOOT_PARTITION_SIZE;
+		u32 step_size = CONFIG_NAND_BOOT_PARTITION_SIZE;
 		u32 write_size = buff_size;
-		int use_legacy_layout = (mtd->writesize == 4096) &&
-					(IS_ENABLED(CONFIG_TARGET_KLAMATH));
+		bool use_legacy_layout = IS_ENABLED(CONFIG_MTD_SPI_NAND) &&
+					 IS_ENABLED(CONFIG_TARGET_KLAMATH) &&
+					 mtd->writesize == 4096;
 
 		if (use_legacy_layout)
 			step_size = write_size * 2;
@@ -437,8 +716,9 @@ static int burn_sub_image_inc(struct sub_img_info_t *img_hdr, const char *img_bu
 		end = (loff_t)(img_hdr->chip_start_blkind + img_hdr->chip_num_blocks) * block_size;
 
 		int is_block0 = !strcmp((char *)img_hdr->name, BLOCK0);
-		int use_legacy_layout = IS_ENABLED(CONFIG_TARGET_KLAMATH) &&
-						(mtd->writesize == 4096) && is_block0;
+		bool use_legacy_layout = IS_ENABLED(CONFIG_MTD_SPI_NAND) &&
+					 IS_ENABLED(CONFIG_TARGET_KLAMATH) &&
+					 mtd->writesize == 4096 && is_block0;
 
 		if (use_legacy_layout) {
 			u32 write_size = buff_size;
@@ -476,8 +756,12 @@ int do_list2nand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 	struct sub_img_info_t *sub_img_hdr = NULL;
 	u32 fpos;
 	u32 src = 0;
-	struct mtd_info *mtd;
+	struct mtd_info *mtd = NULL;
 	u64 max_alloc;
+	int (*saved_read)(struct mtd_info *, loff_t, size_t, size_t *, u_char *) = NULL;
+	int (*saved_write)(struct mtd_info *, loff_t, size_t, size_t *,
+			   const u_char *) = NULL;
+	bool restore_mtd_callbacks = false;
 
 	u32 align_size = 0;
 	u32 init_mode = 2;
@@ -563,14 +847,12 @@ int do_list2nand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 			init_mode = simple_strtoul(argv[optind + 1], NULL, 16);
 	}
 
-	mtd = xspi_nand_init();
+	mtd = syna_nand_init();
 	if (!mtd) {
-		printf("%s xspi nand init failed\n", __func__);
+		printf("%s: NAND init failed\n", __func__);
 		goto ERROR;
 	}
 
-	mtd->_read = NULL;
-	mtd->_write = NULL;
 	g_block_size = mtd->erasesize;
 	g_page_size = mtd->writesize;
 	g_oob_size = mtd->oobsize;
@@ -586,14 +868,6 @@ int do_list2nand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 		ret = run_command(cmd, 0);
 		if (ret)
 			goto ERROR;
-	}
-
-	if (IS_ENABLED(CONFIG_NAND_RANDOMIZER)) {
-		ret = detect_randomized_blks(XSPI_WRITE, (uintptr_t)nimg_hdr);
-		if (ret) {
-			printf("detect_randomized_blks failed\n");
-			goto ERROR;
-		}
 	}
 
 	if (nimg_hdr->magic != IMG_HDR_MAGIC_NUMBER) {
@@ -624,7 +898,21 @@ int do_list2nand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 		goto ERROR;
 	}
 
-	//by default, skip this step
+	if (IS_ENABLED(CONFIG_MTD_SPI_NAND) && IS_ENABLED(CONFIG_NAND_RANDOMIZER)) {
+		if (nimg_hdr->num_sub_images < 2 || g_page_size > MAX_PAGE_SIZE) {
+			printf("Invalid NAND randomizer image or page size\n");
+			goto ERROR;
+		}
+		detect_randomized_blks(nimg_hdr);
+		/* Use the image layout without applying MTD randomization twice. */
+		saved_read = mtd->_read;
+		saved_write = mtd->_write;
+		mtd->_read = NULL;
+		mtd->_write = NULL;
+		restore_mtd_callbacks = true;
+	}
+
+	//by default
 	if (!develop_mode) {
 		int ret;
 		u32 erase_offset;
@@ -632,22 +920,45 @@ int do_list2nand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 
 		printf("\nErase NAND chip...\n");
 		printf("chip_size 0x%08llx\n", chip_size);
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+		run_command("cdns_nand ecc.scrambler 0", 0);
+#endif
 		for (erase_offset = 0; erase_offset < chip_size; erase_offset += g_block_size) {
-			while (mtd->_block_isbad(mtd, erase_offset)) {
+			while (erase_offset < chip_size &&
+			       nand_should_check_bad_block(erase_offset) &&
+		       mtd->_block_isbad(mtd, erase_offset)) {
 				printf("\nskip bad block at 0x%08x\n", erase_offset);
 				erase_offset += g_block_size;
-				continue;
 			}
+			if (erase_offset >= chip_size)
+				break;
 
 			erase_op.mtd = mtd;
 			erase_op.addr = erase_offset;
 			erase_op.len = g_block_size;
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+			if (!nand_should_check_bad_block(erase_offset))
+				erase_op.scrub = 1;
+			else
+				erase_op.scrub = 0;
+#endif
 			ret = mtd_erase(mtd, &erase_op);
 			if (ret) {
+				if (!nand_should_check_bad_block(erase_offset)) {
+					printf("Ignore erase failure in boot area at 0x%x\n",
+					       erase_offset);
+					continue;
+				}
 				printf("Erase failed at 0x%x\n", erase_offset);
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+				run_command("cdns_nand ecc.scrambler restore", 0);
+#endif
 				goto ERROR;
 			}
 		}
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+		run_command("cdns_nand ecc.scrambler restore", 0);
+#endif
 
 		printf("erased done.\n");
 	}
@@ -688,11 +999,23 @@ int do_list2nand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 		if (develop_mode) {
 			ret = do_nand_erase((loff_t)sub_img_hdr->chip_start_blkind *
 					g_block_size, sub_img_hdr->chip_num_blocks);
+			if (ret)
+				goto ERROR;
 			printf("partition:%s(0x%08x-0x%08x) erased done.\n", sub_img_hdr->name,
 			       sub_img_hdr->chip_start_blkind * g_block_size,
 			       (sub_img_hdr->chip_start_blkind + sub_img_hdr->chip_num_blocks)
 			       * g_block_size - 1);
 		}
+
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+		ret = syna_burn_policy_by_name((char *)sub_img_hdr->name);
+		if (ret) {
+			printf("set NAND burn policy for %s failed\n",
+			       sub_img_hdr->name);
+			goto ERROR;
+		}
+#endif
+
 		if (i > 0 &&
 		    strcmp(nimg_hdr->sub_image[i - 1].name, "rootfs_a") == 0 &&
 		    strcmp(sub_img_hdr->name, "rootfs_b") == 0 &&
@@ -738,14 +1061,29 @@ int do_list2nand(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 		printf("burn sub image %s done.\n", sub_img_hdr->name);
 	}
 
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+	syna_burn_policy_restore();
+#endif
+
 	UNUSED(oob_offset);
 	UNUSED(force_erase);
+	if (restore_mtd_callbacks) {
+		mtd->_read = saved_read;
+		mtd->_write = saved_write;
+	}
 	if (var)
 		free(var);
 	printf("Congratulations! %s succeed!\n", argv[0]);
 	return 0;
 
 ERROR:
+#if defined(CONFIG_MTD_RAW_NAND) && defined(CONFIG_NAND_CADENCE)
+	syna_burn_policy_restore();
+#endif
+	if (restore_mtd_callbacks) {
+		mtd->_read = saved_read;
+		mtd->_write = saved_write;
+	}
 	if (var)
 		free(var);
 	return CMD_RET_USAGE;
@@ -757,9 +1095,12 @@ int do_ncbad(struct cmd_tbl *cmdtp, int flag, int argc, char * const argv[])
 	int num = 0, i = 0;
 	struct mtd_info *mtd;
 
-	mtd = xspi_nand_init();
+	if (argc != 3)
+		return CMD_RET_USAGE;
+
+	mtd = syna_nand_init();
 	if (!mtd) {
-		printf("%s xspi nand init failed\n", __func__);
+		printf("%s: NAND init failed\n", __func__);
 		return -1;
 	}
 	g_block_size = mtd->erasesize;
