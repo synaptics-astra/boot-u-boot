@@ -236,13 +236,27 @@ static void set_drive_strength(void)
 	 */
 	for (offset = RA_mcu_gbl_cfg_SM_GPIO31Cntl;
 	    offset <= RA_mcu_gbl_cfg_SM_GPIO0Cntl; offset += 4) {
+		switch (offset) {
+		/* xSPI CLKn, CLK */
+		case RA_mcu_gbl_cfg_SM_GPIO24Cntl ... RA_mcu_gbl_cfg_SM_GPIO23Cntl:
+			drv = 0xd;
+			break;
+		/* xSPI D0-D7, CS0, RWDS/DQS */
+		case RA_mcu_gbl_cfg_SM_GPIO30Cntl ... RA_mcu_gbl_cfg_SM_GPIO27Cntl:
+		case RA_mcu_gbl_cfg_SM_GPIO25Cntl:
+		case RA_mcu_gbl_cfg_SM_GPIO22Cntl ... RA_mcu_gbl_cfg_SM_GPIO18Cntl:
+			drv = 0xa;
+			break;
 		/* skip xtal */
-		if (offset == RA_mcu_gbl_cfg_SM_XTAL32K_ICntl ||
-		    offset == RA_mcu_gbl_cfg_SM_XTAL_ICntl)
+		case RA_mcu_gbl_cfg_SM_XTAL32K_ICntl ... RA_mcu_gbl_cfg_SM_XTAL_ICntl:
 			continue;
+		default:
+			drv = 0x7;
+			break;
+		}
 
 		val = readl((long)(SOC_SM_SYS_CTRL_REG_BASE + offset));
-		val = (val & ~0xf) | 0x7;
+		val = (val & ~0xf) | drv;
 		writel(val, (long)(SOC_SM_SYS_CTRL_REG_BASE + offset));
 	}
 }
