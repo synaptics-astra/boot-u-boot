@@ -147,7 +147,7 @@ unsigned int get_max_malloc_size(void)
 		return (max_size - (64 << 20));
 
 	//don't hope to come here
-	return (max_size - (10 << 20));
+	return max_size < (32 << 20) ? 0 : (max_size - (32 << 20));
 }
 
 int is_valid_dtbo_string(const char *s)
