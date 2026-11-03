@@ -341,7 +341,7 @@ static void setup_rootfs(char *bootargs)
 		strcat(bootargs, " ro");
 	}
 }
-#elif defined(CONFIG_MTD_SPI_NAND)
+#elif defined(CONFIG_MTD_SPI_NAND) || defined(CONFIG_MTD_RAW_NAND)
 static void setup_rootfs(char *bootargs)
 {
 	const char *pt_ubifs = NULL;
@@ -390,7 +390,7 @@ int setup_bootargs(void *fdt)
 	strcpy(newbootargs, bootargs);
 	strcat(newbootargs, " ");
 
-#if defined(CONFIG_SYNA_MMC_SUBOOT) || defined(CONFIG_MTD_SPI_NAND)
+#if defined(CONFIG_SYNA_MMC_SUBOOT) || defined(CONFIG_MTD_SPI_NAND) || defined(CONFIG_MTD_RAW_NAND)
 	setup_rootfs(newbootargs);
 	strcat(newbootargs, " ");
 #endif
@@ -743,7 +743,7 @@ err:
 }
 #endif
 
-#ifdef CONFIG_MTD_SPI_NAND
+#if defined(CONFIG_MTD_SPI_NAND) || defined(CONFIG_MTD_RAW_NAND)
 static int fspart_name_equal(const char *a, const char *b)
 {
 	while (*a && *b) {
@@ -863,7 +863,7 @@ int fdt_update(struct fdt_header *fdt)
 	if (!(skip & FDT_UPDATE_CMA))
 		setup_cma(fdt);
 
-#ifdef CONFIG_MTD_SPI_NAND
+#if defined(CONFIG_MTD_SPI_NAND) || defined(CONFIG_MTD_RAW_NAND)
 	if (!(skip & FDT_UPDATE_FSPART))
 		setup_nand_partitions(fdt);
 #endif
