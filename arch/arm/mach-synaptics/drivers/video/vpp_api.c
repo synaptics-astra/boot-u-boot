@@ -173,3 +173,8 @@ void MV_VPP_DeInit(struct berlin_fb_priv *priv)
 {
 	wrap_MV_VPP_DeInit(priv);
 }
+
+int MV_VPP_Restart(void)
+{
+	return wrap_MV_VPP_Restart();
+}

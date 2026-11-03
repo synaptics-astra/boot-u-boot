@@ -233,5 +233,6 @@ void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
 	vpp_fops->MV_VPP_Register_Interrupt = TZ_MV_VPP_Register_Interrupt;
 	vpp_fops->MV_VPP_Display_Frame = TZ_MV_VPP_Display_Frame;
 	vpp_fops->MV_VPP_Stop = MV_VPPOBJ_DestroyDisplay;
+	vpp_fops->MV_VPP_Restart = NULL;
 	vpp_fops->MV_VPP_DeInit = TZ_MV_VPP_DeInit;
 }

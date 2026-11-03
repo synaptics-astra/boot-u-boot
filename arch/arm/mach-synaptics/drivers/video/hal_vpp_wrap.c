@@ -112,6 +112,11 @@ void wrap_MV_VPP_Stop(void)
 	wrap_MV_VPP_CallFunc(vpp_fops.MV_VPP_Stop);
 }
 
+int wrap_MV_VPP_Restart(void)
+{
+	wrap_MV_VPP_CallFuncAndReturn(vpp_fops.MV_VPP_Restart);
+}
+
 void wrap_MV_VPP_DeInit(struct berlin_fb_priv *priv)
 {
 	wrap_MV_VPP_CallFunc(vpp_fops.MV_VPP_DeInit, priv);

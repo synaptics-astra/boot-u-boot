@@ -373,6 +373,22 @@ void syna_lcdc_hw_config(int lcdcID, SYNA_LCDC_PANEL *panelcfg)
 	}
 }
 
+static int syna_lcdc_read_and_clear_intr(struct syna_lcdc_dev *dev)
+{
+	int stat = syna_lcdc_readl(dev, LCDC_REG_INTSR);
+
+	GA_REG_WORD32_WRITE(dev->core_addr + LCDC_REG_INTSR, stat);
+	return stat;
+}
+
+static void syna_lcdc_clear_and_enable_intr(struct syna_lcdc_dev *dev,
+					    bool enable)
+{
+	syna_lcdc_read_and_clear_intr(dev);
+	GA_REG_WORD32_WRITE(dev->core_addr + LCDC_REG_INTER,
+			    enable ? INT_FRAME_DONE : 0);
+}
+
 void syna_lcdc_irq(int intrMask)
 {
 	struct syna_lcdc_dev *dev;
@@ -384,9 +400,7 @@ void syna_lcdc_irq(int intrMask)
 		if (intrMask & (1 << syna_lcdc[i]->intrID)) {
 			dev = syna_lcdc[i];
 			/* read & clear active interrupts */
-
-			stat = syna_lcdc_readl(dev, LCDC_REG_INTSR);
-			GA_REG_WORD32_WRITE(dev->core_addr + LCDC_REG_INTSR, stat);
+			stat = syna_lcdc_read_and_clear_intr(dev);
 
 			dev->interrupts++;
 			if (stat & INT_FRAME_DONE) {
@@ -467,7 +481,7 @@ int drv_lcdc_init(void *ctxt)
 	return syna_lcdc_dev_init();
 }
 
-void syna_lcdc_clear_disable_interrupts(void)
+int syna_lcdc_set_interrupts(int enable)
 {
 	int i;
 
@@ -475,17 +489,14 @@ void syna_lcdc_clear_disable_interrupts(void)
 		if (!syna_lcdc[i] || !syna_lcdc[i]->core_addr)
 			continue;
 
-		/* clear all pending interrupts */
-		if (syna_lcdc[i]->en_intr_handler) {
+		if (!enable && syna_lcdc[i]->en_intr_handler) {
 			/* Wait for MIN interrupts to push atleast a frame to o/p */
-			while (syna_lcdc[i]->interrupts <= 4) {
+			while (syna_lcdc[i]->interrupts <= 4)
 				udelay(INTR_CLEAR_WAIT_DELAY);
-			};
-
-			GA_REG_WORD32_WRITE(syna_lcdc[i]->core_addr + LCDC_REG_INTSR,
-					    syna_lcdc_readl(syna_lcdc[i], LCDC_REG_INTSR));
-
-			GA_REG_WORD32_WRITE(syna_lcdc[i]->core_addr + LCDC_REG_INTER, 0);
 		}
+
+		syna_lcdc_clear_and_enable_intr(syna_lcdc[i], enable);
 	}
+
+	return SYNA_LCDC_OK;
 }

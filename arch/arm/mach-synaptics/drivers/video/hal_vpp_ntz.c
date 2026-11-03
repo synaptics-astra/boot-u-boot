@@ -91,7 +91,13 @@ int NTZ_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
 
 void NTZ_MV_VPP_Stop(void)
 {
-	syna_lcdc_clear_disable_interrupts();
+	syna_lcdc_set_interrupts(0);
+}
+
+int NTZ_MV_VPP_Restart(void)
+{
+	/* Restart only the LCDC source; the top-level IRQ is already registered. */
+	return syna_lcdc_set_interrupts(1);
 }
 
 void NTZ_MV_VPP_DeInit(struct berlin_fb_priv *priv)
@@ -114,5 +120,6 @@ void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
 	vpp_fops->MV_VPP_Register_Interrupt = NTZ_MV_VPP_Register_Interrupt;
 	vpp_fops->MV_VPP_Display_Frame = NTZ_MV_VPP_Display_Frame;
 	vpp_fops->MV_VPP_Stop = NTZ_MV_VPP_Stop;
+	vpp_fops->MV_VPP_Restart = NTZ_MV_VPP_Restart;
 	vpp_fops->MV_VPP_DeInit = NTZ_MV_VPP_DeInit;
 }

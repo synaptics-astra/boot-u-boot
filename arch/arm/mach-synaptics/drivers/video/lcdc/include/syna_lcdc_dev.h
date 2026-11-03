@@ -255,7 +255,6 @@ int syna_lcdc_waitVsync(int lcdcId);
 void syna_lcdc_releaseVsync(int lcdcId);
 void syna_lcdc_hw_config(int lcdcID, SYNA_LCDC_PANEL *panel);
 void syna_lcdc_dlr_destroy(struct syna_lcdc_dev *dev);
-void syna_lcdc_clear_disable_interrupts(void);
 int drv_lcdc_init(void *ctxt);
 
 int syna_lcdc_suspend(int enable);
@@ -263,5 +262,6 @@ void syna_lcdc_cfg_setbitmap(struct syna_lcdc_dev *dev, int src_fmt, int order);
 void syna_lcdc_cfg_dlr_fifoflush(struct syna_lcdc_dev *dev);
 void syna_lcdc_cfg_dlr_init(struct syna_lcdc_dev *dev, int num);
 void syna_lcdc_cfg_wrap_interrupt_enable(void);
+int syna_lcdc_set_interrupts(int enable);
 
 #endif
