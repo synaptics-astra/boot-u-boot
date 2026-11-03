@@ -116,7 +116,7 @@ static bool slot_is_bootable(misc_slot_metadata_t *p_slot)
 
 static loff_t get_bootslot_offset(void)
 {
-	if (IS_ENABLED(CONFIG_MTD_SPI_NAND)) {
+	if (IS_ENABLED(CONFIG_MTD_SPI_NAND) || IS_ENABLED(CONFIG_MTD_RAW_NAND)) {
 		struct mtd_info *mtd;
 		char *partition_name = NULL;
 		struct disk_partition info;
