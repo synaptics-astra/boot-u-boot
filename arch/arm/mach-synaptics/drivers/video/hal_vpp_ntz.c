@@ -29,6 +29,7 @@
 #include "syna_lcdc_dev.h"
 #include "vpp_priv.h"
 #include "dsih_displays.h"
+#include "syna_osal_vid_intr.h"
 
 int NTZ_MV_VPP_InitVPPS(struct berlin_fb_priv *priv)
 {
@@ -95,7 +96,7 @@ void NTZ_MV_VPP_Stop(void)
 
 void NTZ_MV_VPP_DeInit(struct berlin_fb_priv *priv)
 {
-	syna_lcdc_Disable_IRQ(priv->vpp_config_param.irqno);
+	syna_osal_vid_intr_disable(MP_BERLIN_INTR_ID(priv->vpp_config_param.irqno));
 }
 
 void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)

@@ -26,14 +26,15 @@
 #define _VPP_PRIV_H
 
 #include "vpp_api.h"
+#define MP_BERLIN_INTR_ID(id)   ((id) + 32)
 
 int syna_get_display_modeinfo(struct berlin_fb_priv *priv, int *width,
 			      int *heigth, int display, union avio_fastlogo_info_u *dispinfo);
 void syna_lcdc_Register_IRQ(int intrno);
 void syna_lcdc_Disable_IRQ(int intrno);
+void syna_lcdc_Enable_IRQ(int intrno);
 int lcdc_push_frame(struct berlin_fb_priv *priv, VBUF_INFO *pVppBuf,
 		    int display, int width, int height);
 int syna_lcdc_mipi_dsi_config(struct berlin_fb_priv *priv);
 int syna_lcdc_init(struct berlin_fb_priv *priv);
-
 #endif

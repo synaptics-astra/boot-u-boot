@@ -30,6 +30,7 @@
 #include "vpp_priv.h"
 #include "vpp.h"
 #include "misc_syna.h"
+#include "syna_osal_vid_intr.h"
 
 /* Resolution capability check macros */
 #define SYNA_IS_UHD_RESID(res_id) ((res_id) == HDMI_MAX_RES_ENABLED_50_25 || \
@@ -214,7 +215,7 @@ int TZ_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
 
 void TZ_MV_VPP_DeInit(struct berlin_fb_priv *priv)
 {
-	MV_VPP_Disable_IRQ(priv->vpp_config_param.irqno);
+	syna_osal_vid_intr_disable(MP_BERLIN_INTR_ID(priv->vpp_config_param.irqno));
 }
 
 void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)

@@ -36,13 +36,11 @@
 #include "vbuf.h"
 #include "vpp.h"
 #include "syna_logo.h"
-#include <irq_func.h>
+#include "syna_osal_vid_intr.h"
 #include <cpu_func.h>
 #include <malloc.h>
 
 #define WAIT_LOOP_COUNT 50
-
-#define MP_BERLIN_INTR_ID(id)   ((id) + 32)
 
 #define RESINFO_PARAM_UPDATE(VAR)	m_resinfo_table[RES_DSI_CUSTOM].VAR = \
 					pMipiConfigParams->infoparams.resInfo.VAR
@@ -81,21 +79,10 @@ VOID VPP_ISR_Handler_irq(VOID *param)
 
 void MV_VPP_Register_IRQ(int intrno)
 {
-	irq_install_handler(MP_BERLIN_INTR_ID(intrno),
-			    VPP_ISR_Handler_irq, NULL);
+	syna_osal_vid_intr_register(MP_BERLIN_INTR_ID(intrno),
+				    VPP_ISR_Handler_irq, NULL);
 	isr_intrno = intrno;
 	isr_enabled = 1;
-}
-
-void MV_VPP_Enable_IRQ(int intrno)
-{
-	irq_install_handler(MP_BERLIN_INTR_ID(intrno),
-			    VPP_ISR_Handler_irq, NULL);
-}
-
-void MV_VPP_Disable_IRQ(int intrno)
-{
-	irq_free_handler(MP_BERLIN_INTR_ID(intrno));
 }
 
 int MV_VPPOBJ_Mipi_LoadInfoTable(struct vpp_config_params *vpp_config_param)
@@ -242,7 +229,7 @@ int MV_VPP_pushframe(VBUF_INFO *p_vpp_buf, INT plane_id, int width, int height)
 	int ret;
 
 	if (isr_enabled)
-		MV_VPP_Disable_IRQ(isr_intrno);
+		syna_osal_vid_intr_disable(MP_BERLIN_INTR_ID(isr_intrno));
 
 	MV_VPPOBJ_SetPlaneMute(0, plane_id, 0);
 
@@ -277,7 +264,7 @@ int MV_VPP_pushframe(VBUF_INFO *p_vpp_buf, INT plane_id, int width, int height)
 		printf("Diaplay frame failed\n");
 
 	if (isr_enabled)
-		MV_VPP_Enable_IRQ(isr_intrno);
+		syna_osal_vid_intr_enable(MP_BERLIN_INTR_ID(isr_intrno));
 
 	return ret;
 }
@@ -431,7 +418,7 @@ void MV_VPPOBJ_DestroyDisplay(void)
 {
 	MV_VPPOBJ_StopDisplay();
 
-	MV_VPP_Disable_IRQ(isr_intrno);
+	syna_osal_vid_intr_disable(MP_BERLIN_INTR_ID(isr_intrno));
 
 	MV_VPPOBJ_Stop(0);
 }

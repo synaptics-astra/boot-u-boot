@@ -28,6 +28,8 @@
 #include <linux/types.h>
 #include "vpp_api.h"
 
+#define MP_BERLIN_INTR_ID(id)   ((id) + 32)
+
 #define	VPP_SUPPORT_SCALAR		1
 
 int syna_get_display_modeinfo(struct berlin_fb_priv *priv, int *width,

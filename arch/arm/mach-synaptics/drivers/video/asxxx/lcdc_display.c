@@ -35,8 +35,8 @@
 #include "dsih_displays.h"
 #include "avpll.h"
 #include <irq_func.h>
+#include "syna_osal_vid_intr.h"
 
-#define MP_BERLIN_INTR_ID(id)   ((id) + 32)
 #define PIXEL_CLOCK_RATE(FREQ)  (4 * (FREQ))
 
 void syna_lcdc_ISR_Handler(void *param)
@@ -63,12 +63,7 @@ void syna_lcdc_ISR_Handler(void *param)
 
 void syna_lcdc_Register_IRQ(int intrno)
 {
-	irq_install_handler(MP_BERLIN_INTR_ID(intrno), syna_lcdc_ISR_Handler, NULL);
-}
-
-void syna_lcdc_Disable_IRQ(int intrno)
-{
-	irq_free_handler(MP_BERLIN_INTR_ID(intrno));
+	syna_osal_vid_intr_register(MP_BERLIN_INTR_ID(intrno), syna_lcdc_ISR_Handler, NULL);
 }
 
 int lcdc_push_frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
