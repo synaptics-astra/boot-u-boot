@@ -56,5 +56,6 @@ int syna_load_logo_push_frame(struct berlin_fb_priv *priv, int width,
 int syna_parse_dt_entry(struct udevice *dev);
 void syna_probe_and_enable_regulators(void);
 int read_boot_file(struct berlin_fb_priv *priv);
+void MV_VPP_WaitForDisplay(void);
 
 #endif

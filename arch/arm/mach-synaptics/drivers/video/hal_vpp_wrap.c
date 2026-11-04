@@ -133,3 +133,8 @@ void wrap_MV_VPP_DeInit(struct berlin_fb_priv *priv)
 {
 	wrap_MV_VPP_CallFunc(vpp_fops.MV_VPP_DeInit, priv);
 }
+
+void wrap_MV_VPPOBJ_WaitForDisplay(void)
+{
+	wrap_MV_VPP_CallFunc(vpp_fops.MV_VPPOBJ_WaitForDisplay);
+}

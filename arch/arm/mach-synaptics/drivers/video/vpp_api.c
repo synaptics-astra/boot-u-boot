@@ -178,3 +178,8 @@ int MV_VPP_Restart(void)
 {
 	return wrap_MV_VPP_Restart();
 }
+
+void MV_VPP_WaitForDisplay(void)
+{
+	wrap_MV_VPPOBJ_WaitForDisplay();
+}

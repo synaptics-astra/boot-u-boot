@@ -218,6 +218,11 @@ void TZ_MV_VPP_DeInit(struct berlin_fb_priv *priv)
 	syna_osal_vid_intr_disable(MP_BERLIN_INTR_ID(priv->vpp_config_param.irqno));
 }
 
+static void TZ_MV_VPPOBJ_WaitForDisplay(void)
+{
+	MV_VPPOBJ_StopDisplay();
+}
+
 void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
 {
 	vpp_fops->MV_VPP_InitVPPS = TZ_MV_VPP_InitVPPS;
@@ -235,4 +240,5 @@ void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
 	vpp_fops->MV_VPP_Stop = MV_VPPOBJ_DestroyDisplay;
 	vpp_fops->MV_VPP_Restart = NULL;
 	vpp_fops->MV_VPP_DeInit = TZ_MV_VPP_DeInit;
+	vpp_fops->MV_VPPOBJ_WaitForDisplay = TZ_MV_VPPOBJ_WaitForDisplay;
 }

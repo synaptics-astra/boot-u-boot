@@ -43,5 +43,6 @@ void MV_VPP_Enable_IRQ(int intrno);
 void MV_VPP_Disable_IRQ(int intrno);
 int MV_VPPOBJ_Mipi_LoadInfoTable(struct vpp_config_params *vpp_config_param);
 void MV_VPPOBJ_DestroyDisplay(void);
+void MV_VPPOBJ_StopDisplay(void);
 
 #endif

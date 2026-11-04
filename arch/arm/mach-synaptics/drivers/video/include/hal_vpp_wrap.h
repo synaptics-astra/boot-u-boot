@@ -46,6 +46,7 @@ struct vpp_fops {
 	void (*MV_VPP_Stop)(void);
 	int (*MV_VPP_Restart)(void);
 	void (*MV_VPP_DeInit)(struct berlin_fb_priv *priv);
+	void (*MV_VPPOBJ_WaitForDisplay)(void);
 };
 
 void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops);
@@ -68,5 +69,6 @@ int wrap_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
 void wrap_MV_VPP_Stop(void);
 int wrap_MV_VPP_Restart(void);
 void wrap_MV_VPP_DeInit(struct berlin_fb_priv *priv);
+void wrap_MV_VPPOBJ_WaitForDisplay(void);
 
 #endif

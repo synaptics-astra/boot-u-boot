@@ -122,4 +122,5 @@ void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
 	vpp_fops->MV_VPP_Stop = NTZ_MV_VPP_Stop;
 	vpp_fops->MV_VPP_Restart = NTZ_MV_VPP_Restart;
 	vpp_fops->MV_VPP_DeInit = NTZ_MV_VPP_DeInit;
+	vpp_fops->MV_VPPOBJ_WaitForDisplay = NULL;
 }
