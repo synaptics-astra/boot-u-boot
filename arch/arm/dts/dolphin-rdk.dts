@@ -232,6 +232,7 @@
 &drm {
 	status = "okay";
 
+	irqno = <33>;
 	disp-mode = <2>;
 	disp1-res-id = <13>;
 	disp2-res-id = <102>;
