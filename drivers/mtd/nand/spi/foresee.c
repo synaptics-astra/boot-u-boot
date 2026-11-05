@@ -37,6 +37,11 @@
 
 #define SPINAND_MFR_FORESEE		0xCD
 
+#define F35SQB002G_STATUS_ECC_MASK		(7 << 4)
+#define F35SQB002G_STATUS_ECC_NO_BITFLIPS	(0 << 4)
+#define F35SQB002G_STATUS_ECC_1_3_BITFLIPS	(1 << 4)
+#define F35SQB002G_STATUS_ECC_UNCOR_ERROR	(7 << 4)
+
 static SPINAND_OP_VARIANTS(read_cache_variants,
 		SPINAND_PAGE_READ_FROM_CACHE_X4_OP(0, 1, NULL, 0),
 		SPINAND_PAGE_READ_FROM_CACHE_X2_OP(0, 1, NULL, 0),
@@ -58,39 +63,21 @@ static int f35sqa002g_ooblayout_ecc(struct mtd_info *mtd, int section,
 }
 
 static int foresee_ooblayout_free(struct mtd_info *mtd, int section,
-				  struct mtd_oob_region *region,
-				  int free_len)
+				  struct mtd_oob_region *region)
 {
 	if (section)
 		return -ERANGE;
 
 	/* Reserve 2 bytes for the BBM. */
 	region->offset = 2;
-	region->length = free_len;
+	region->length = mtd->oobsize - 2;
 
 	return 0;
 }
 
-static int f35sqa002g_ooblayout_free(struct mtd_info *mtd, int section,
-				     struct mtd_oob_region *region)
-{
-	return foresee_ooblayout_free(mtd, section, region, 62);
-}
-
 static const struct mtd_ooblayout_ops f35sqa002g_ooblayout = {
 	.ecc = f35sqa002g_ooblayout_ecc,
-	.rfree = f35sqa002g_ooblayout_free,
-};
-
-static int f35sqa004g_ooblayout_free(struct mtd_info *mtd, int section,
-				     struct mtd_oob_region *region)
-{
-	return foresee_ooblayout_free(mtd, section, region, 126);
-}
-
-static const struct mtd_ooblayout_ops f35sqa004g_ooblayout = {
-	.ecc = f35sqa002g_ooblayout_ecc,
-	.rfree = f35sqa004g_ooblayout_free,
+	.rfree = foresee_ooblayout_free,
 };
 
 static int foresee_ecc_get_status(struct spinand_device *spinand, u8 status)
@@ -114,6 +101,26 @@ static int foresee_ecc_get_status(struct spinand_device *spinand, u8 status)
 	return -EBADMSG;
 }
 
+static int f35sqb002g_ecc_get_status(struct spinand_device *spinand,
+				     u8 status)
+{
+	switch (status & F35SQB002G_STATUS_ECC_MASK) {
+	case F35SQB002G_STATUS_ECC_NO_BITFLIPS:
+		return 0;
+
+	case F35SQB002G_STATUS_ECC_1_3_BITFLIPS:
+		return 3;
+
+	case F35SQB002G_STATUS_ECC_UNCOR_ERROR:
+		return -EBADMSG;
+
+	default: /* (2 << 4) through (6 << 4) are 4-8 corrected errors */
+		return ((status & F35SQB002G_STATUS_ECC_MASK) >> 4) + 2;
+	}
+
+	return -EINVAL;
+}
+
 static const struct spinand_info foresee_spinand_table[] = {
 	SPINAND_INFO("F35SQA002G",
 		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x72, 0x72),
@@ -129,23 +136,44 @@ static const struct spinand_info foresee_spinand_table[] = {
 	SPINAND_INFO("F35UQB002G",
 		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x42, 0x42),
 		     NAND_MEMORG(1, 2048, 64, 64, 2048, 40, 1, 1, 1),
+		     NAND_ECCREQ(8, 512),
+		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+					      &write_cache_variants,
+					      &update_cache_variants),
+		     SPINAND_HAS_QE_BIT,
+		     SPINAND_ECCINFO(&f35sqa002g_ooblayout,
+				     f35sqb002g_ecc_get_status)),
+
+	SPINAND_INFO("F35SQB002G",
+		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x52, 0x52),
+		     NAND_MEMORG(1, 2048, 128, 64, 2048, 40, 1, 1, 1),
+		     NAND_ECCREQ(8, 512),
+		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+					      &write_cache_variants,
+					      &update_cache_variants),
+		     SPINAND_HAS_QE_BIT,
+		     SPINAND_ECCINFO(&f35sqa002g_ooblayout,
+				     f35sqb002g_ecc_get_status)),
+
+	SPINAND_INFO("F35UQB004G",
+		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x43, 0x43),
+		     NAND_MEMORG(1, 4096, 128, 64, 2048, 40, 1, 1, 1),
+		     NAND_ECCREQ(8, 512),
+		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+					      &write_cache_variants,
+					      &update_cache_variants),
+		     SPINAND_HAS_QE_BIT,
+		     SPINAND_ECCINFO(&f35sqa002g_ooblayout,
+				     f35sqb002g_ecc_get_status)),
+	SPINAND_INFO("F35UQB001G",
+		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x65, 0x65),
+		     NAND_MEMORG(1, 2048, 64, 64, 1024, 20, 1, 1, 1),
 		     NAND_ECCREQ(1, 512),
 		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
 					      &write_cache_variants,
 					      &update_cache_variants),
 		     SPINAND_HAS_QE_BIT,
 		     SPINAND_ECCINFO(&f35sqa002g_ooblayout,
-				     foresee_ecc_get_status)),
-
-	SPINAND_INFO("F35UQB004G",
-		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x43, 0x43),
-		     NAND_MEMORG(1, 4096, 128, 64, 2048, 40, 1, 1, 1),
-		     NAND_ECCREQ(1, 512),
-		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
-					      &write_cache_variants,
-					      &update_cache_variants),
-		     SPINAND_HAS_QE_BIT,
-		     SPINAND_ECCINFO(&f35sqa004g_ooblayout,
 				     foresee_ecc_get_status)),
 };
 
