@@ -147,9 +147,9 @@ int MV_VPP_Config_Display(struct berlin_fb_priv *priv)
 	return ret;
 }
 
-void MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv)
+void MV_VPP_Register_Interrupt(struct berlin_fb_priv *priv)
 {
-	wrap_MV_VPP_Enable_Interrupt(priv);
+	wrap_MV_VPP_Register_Interrupt(priv);
 }
 
 int MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,

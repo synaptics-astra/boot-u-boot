@@ -95,9 +95,9 @@ int wrap_mv_vppobj_mipi_panel_send_cmd(UINT8 *pcmd, UINT16 bufsize)
 	wrap_MV_VPP_CallFuncAndReturn(vpp_fops.mv_vppobj_mipi_panel_send_cmd, pcmd, bufsize);
 }
 
-void wrap_MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv)
+void wrap_MV_VPP_Register_Interrupt(struct berlin_fb_priv *priv)
 {
-	wrap_MV_VPP_CallFunc(vpp_fops.MV_VPP_Enable_Interrupt, priv);
+	wrap_MV_VPP_CallFunc(vpp_fops.MV_VPP_Register_Interrupt, priv);
 }
 
 int wrap_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,

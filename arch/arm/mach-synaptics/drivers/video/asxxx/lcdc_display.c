@@ -61,7 +61,7 @@ void syna_lcdc_ISR_Handler(void *param)
 	}
 }
 
-void syna_lcdc_Enable_IRQ(int intrno)
+void syna_lcdc_Register_IRQ(int intrno)
 {
 	irq_install_handler(MP_BERLIN_INTR_ID(intrno), syna_lcdc_ISR_Handler, NULL);
 }

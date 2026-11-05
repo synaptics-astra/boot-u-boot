@@ -230,7 +230,7 @@ static int do_show_logo(struct cmd_tbl *cmdtp, int flag, int argc,
 		}
 	}
 
-	MV_VPP_Enable_Interrupt(priv);
+	MV_VPP_Register_Interrupt(priv);
 
 	/* Set status based on whether U-Boot initialized hardware by displaying logo */
 	if (!IS_UBOOT_LOGO_DISABLED())

@@ -79,12 +79,18 @@ VOID VPP_ISR_Handler_irq(VOID *param)
 	}
 }
 
-void MV_VPP_Enable_IRQ(int intrno)
+void MV_VPP_Register_IRQ(int intrno)
 {
 	irq_install_handler(MP_BERLIN_INTR_ID(intrno),
 			    VPP_ISR_Handler_irq, NULL);
 	isr_intrno = intrno;
 	isr_enabled = 1;
+}
+
+void MV_VPP_Enable_IRQ(int intrno)
+{
+	irq_install_handler(MP_BERLIN_INTR_ID(intrno),
+			    VPP_ISR_Handler_irq, NULL);
 }
 
 void MV_VPP_Disable_IRQ(int intrno)

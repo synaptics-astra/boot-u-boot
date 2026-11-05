@@ -193,9 +193,9 @@ int TZ_MV_VPPOBJ_MipiPanelSendCmd(UINT8 *pcmd, UINT16 bufsize)
 	return mv_vppobj_mipi_panel_send_cmd(&cmd_params);
 }
 
-void TZ_MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv)
+void TZ_MV_VPP_Register_Interrupt(struct berlin_fb_priv *priv)
 {
-	MV_VPP_Enable_IRQ(priv->vpp_config_param.irqno);
+	MV_VPP_Register_IRQ(priv->vpp_config_param.irqno);
 }
 
 int TZ_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
@@ -229,7 +229,7 @@ void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
 	vpp_fops->MV_VPP_Mipi_LoadInfoTable = TZ_MV_VPP_Mipi_LoadInfoTable;
 	vpp_fops->MV_VPP_Mipi_LoadConfig = TZ_MV_VPP_Mipi_LoadConfig;
 	vpp_fops->mv_vppobj_mipi_panel_send_cmd = TZ_MV_VPPOBJ_MipiPanelSendCmd;
-	vpp_fops->MV_VPP_Enable_Interrupt = TZ_MV_VPP_Enable_Interrupt;
+	vpp_fops->MV_VPP_Register_Interrupt = TZ_MV_VPP_Register_Interrupt;
 	vpp_fops->MV_VPP_Display_Frame = TZ_MV_VPP_Display_Frame;
 	vpp_fops->MV_VPP_Stop = MV_VPPOBJ_DestroyDisplay;
 	vpp_fops->MV_VPP_DeInit = TZ_MV_VPP_DeInit;

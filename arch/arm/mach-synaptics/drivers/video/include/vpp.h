@@ -46,7 +46,7 @@ static inline int IS_MODE_DUAL(u32 mode)
 
 int MV_VPP_Init(struct berlin_fb_priv *priv);
 int MV_VPP_Config_Display(struct berlin_fb_priv *priv);
-void MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv);
+void MV_VPP_Register_Interrupt(struct berlin_fb_priv *priv);
 int MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
 			 int display, int width, int height);
 void MV_VPP_Stop(void);

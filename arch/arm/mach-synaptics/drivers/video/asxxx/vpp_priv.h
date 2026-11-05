@@ -29,7 +29,7 @@
 
 int syna_get_display_modeinfo(struct berlin_fb_priv *priv, int *width,
 			      int *heigth, int display, union avio_fastlogo_info_u *dispinfo);
-void syna_lcdc_Enable_IRQ(int intrno);
+void syna_lcdc_Register_IRQ(int intrno);
 void syna_lcdc_Disable_IRQ(int intrno);
 int lcdc_push_frame(struct berlin_fb_priv *priv, VBUF_INFO *pVppBuf,
 		    int display, int width, int height);

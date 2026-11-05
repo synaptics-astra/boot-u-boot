@@ -36,6 +36,7 @@ int syna_get_display_modeinfo(struct berlin_fb_priv *priv, int *width,
 int MV_VPPOBJ_SetFormat(struct vpp_config_params *vpp_config_param);
 int MV_VPPOBJ_Config_Display(struct vpp_config_params *vpp_config_param);
 int MV_VPP_pushframe(VBUF_INFO *p_vpp_buf, INT plane_id, int width, int height);
+void MV_VPP_Register_IRQ(int intrno);
 void MV_VPP_Enable_IRQ(int intrno);
 void MV_VPP_Disable_IRQ(int intrno);
 int MV_VPPOBJ_Mipi_LoadInfoTable(struct vpp_config_params *vpp_config_param);

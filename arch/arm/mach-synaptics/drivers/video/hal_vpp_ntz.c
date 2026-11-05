@@ -77,9 +77,9 @@ int ntz_mv_vppobj_mipi_panel_send_cmd(UINT8 *pcmd, UINT16 bufsize)
 	return dsi_panel_send_cmd(bufsize, (unsigned char *)pcmd);
 }
 
-void NTZ_MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv)
+void NTZ_MV_VPP_Register_Interrupt(struct berlin_fb_priv *priv)
 {
-	syna_lcdc_Enable_IRQ(priv->vpp_config_param.irqno);
+	syna_lcdc_Register_IRQ(priv->vpp_config_param.irqno);
 }
 
 int NTZ_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
@@ -110,7 +110,7 @@ void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
 	vpp_fops->MV_VPP_Mipi_LoadInfoTable = NTZ_MV_VPP_Mipi_LoadInfoTable;
 	vpp_fops->MV_VPP_Mipi_LoadConfig = NTZ_MV_VPP_Mipi_LoadConfig;
 	vpp_fops->mv_vppobj_mipi_panel_send_cmd = ntz_mv_vppobj_mipi_panel_send_cmd;
-	vpp_fops->MV_VPP_Enable_Interrupt = NTZ_MV_VPP_Enable_Interrupt;
+	vpp_fops->MV_VPP_Register_Interrupt = NTZ_MV_VPP_Register_Interrupt;
 	vpp_fops->MV_VPP_Display_Frame = NTZ_MV_VPP_Display_Frame;
 	vpp_fops->MV_VPP_Stop = NTZ_MV_VPP_Stop;
 	vpp_fops->MV_VPP_DeInit = NTZ_MV_VPP_DeInit;
