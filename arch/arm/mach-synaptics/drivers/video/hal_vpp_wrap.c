@@ -26,6 +26,8 @@
 #include <dm.h>
 #include "vpp_api.h"
 #include "hal_vpp_wrap.h"
+#include "vpp_priv.h"
+#include "syna_osal_vid_intr.h"
 
 #define wrap_MV_VPP_CallFunc(func_ptr, args...) {	\
 	if (func_ptr)					\
@@ -98,6 +100,16 @@ int wrap_mv_vppobj_mipi_panel_send_cmd(UINT8 *pcmd, UINT16 bufsize)
 void wrap_MV_VPP_Register_Interrupt(struct berlin_fb_priv *priv)
 {
 	wrap_MV_VPP_CallFunc(vpp_fops.MV_VPP_Register_Interrupt, priv);
+}
+
+void wrap_MV_VPP_Disable_Interrupt(struct berlin_fb_priv *priv)
+{
+	syna_osal_vid_intr_disable(MP_BERLIN_INTR_ID(priv->vpp_config_param.irqno));
+}
+
+void wrap_MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv)
+{
+	syna_osal_vid_intr_enable(MP_BERLIN_INTR_ID(priv->vpp_config_param.irqno));
 }
 
 int wrap_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
