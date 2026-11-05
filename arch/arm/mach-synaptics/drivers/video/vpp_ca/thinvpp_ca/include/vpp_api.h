@@ -2337,6 +2337,7 @@ typedef struct VPP_MIPI_LOAD_CONFIG_T {
 } VPP_MIPI_LOAD_CONFIG;
 
 typedef struct vpp_config_params {
+	UINT32 irqno;
 	UINT32 display_mode;
 	UINT32 disp1_res_id;
 	UINT32 disp2_res_id;

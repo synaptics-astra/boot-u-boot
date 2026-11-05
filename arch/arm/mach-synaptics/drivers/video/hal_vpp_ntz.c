@@ -79,7 +79,7 @@ int ntz_mv_vppobj_mipi_panel_send_cmd(UINT8 *pcmd, UINT16 bufsize)
 
 void NTZ_MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv)
 {
-	syna_lcdc_Enable_IRQ(priv->lcdc_config_data->irqno);
+	syna_lcdc_Enable_IRQ(priv->vpp_config_param.irqno);
 }
 
 int NTZ_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
@@ -95,7 +95,7 @@ void NTZ_MV_VPP_Stop(void)
 
 void NTZ_MV_VPP_DeInit(struct berlin_fb_priv *priv)
 {
-	syna_lcdc_Disable_IRQ(priv->lcdc_config_data->irqno);
+	syna_lcdc_Disable_IRQ(priv->vpp_config_param.irqno);
 }
 
 void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)

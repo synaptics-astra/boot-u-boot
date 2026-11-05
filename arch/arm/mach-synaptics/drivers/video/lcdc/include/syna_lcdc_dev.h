@@ -235,7 +235,6 @@ typedef enum {
 
 struct lcdc_config {
 	struct mipi_dsi_dev *dsi_dev;
-	unsigned int    irqno;
 	BOOL   is_dev_avail[DISPLAY_TYPE_MAX];
 	SYNA_DSI_DESC synaDsiInfo;
 	PANEL_TIMING_INFO pTimingInfo[DISPLAY_TYPE_MAX];

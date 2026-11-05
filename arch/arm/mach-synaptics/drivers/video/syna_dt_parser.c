@@ -81,12 +81,6 @@ static int syna_parse_lcdc_dt(struct udevice *dev)
 		return 0;
 	}
 
-	prop = fdt_getprop(blob, parent_offset, "irqno", &len);
-	if (!prop || len < sizeof(u32))
-		debug("Cannot find property irqno\n");
-	else
-		priv->lcdc_config_data->irqno = fdt32_to_cpu(prop[0]);
-
 	offset = fdt_subnode_offset(blob, parent_offset, "lcdc_panel");
 	if (offset < 0) {
 		debug("fdt subnode offset not found for lcdc_panel\n");
@@ -350,6 +344,7 @@ static int syna_read_config(struct udevice *dev)
 	READ_OF_NODE(priv->vpp_config_param.disp1_outformat, disp2-busformat);
 	READ_OF_NODE(priv->vpp_config_param.disp2_bpp, disp2-bits_per_pixel);
 	READ_OF_NODE(priv->vpp_config_param.disp2_outformat, disp2-busformat);
+	READ_OF_NODE(priv->vpp_config_param.irqno, irqno);
 
 	hdmi_offset = fdt_subnode_offset(blob, offset, "hdmi_tx");
 	if (hdmi_offset < 0) {

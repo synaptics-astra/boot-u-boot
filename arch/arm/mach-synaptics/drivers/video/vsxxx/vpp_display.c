@@ -44,12 +44,6 @@
 
 #define MP_BERLIN_INTR_ID(id)   ((id) + 32)
 
-#if defined IRQ_dHubIntrAvio0
-#define IRQ_DHUB_INTR_AVIO_0 IRQ_dHubIntrAvio0
-#elif defined(IRQ_dHubIntrAvio0_0)
-#define IRQ_DHUB_INTR_AVIO_0 IRQ_dHubIntrAvio0_0
-#endif
-
 #define RESINFO_PARAM_UPDATE(VAR)	m_resinfo_table[RES_DSI_CUSTOM].VAR = \
 					pMipiConfigParams->infoparams.resInfo.VAR
 
@@ -68,6 +62,7 @@ static int frm_count;
 static VPP_WIN_ATTR showlogo_attr = {0x00801080, 0xFFF, 1};
 static int loop_isr_count;
 static int isr_enabled;
+static int isr_intrno;
 
 VOID VPP_ISR_Handler_irq(VOID *param)
 {
@@ -84,16 +79,17 @@ VOID VPP_ISR_Handler_irq(VOID *param)
 	}
 }
 
-void MV_VPP_Enable_IRQ(void)
+void MV_VPP_Enable_IRQ(int intrno)
 {
-	irq_install_handler(MP_BERLIN_INTR_ID(IRQ_DHUB_INTR_AVIO_0),
+	irq_install_handler(MP_BERLIN_INTR_ID(intrno),
 			    VPP_ISR_Handler_irq, NULL);
+	isr_intrno = intrno;
 	isr_enabled = 1;
 }
 
-void MV_VPP_Disable_IRQ(void)
+void MV_VPP_Disable_IRQ(int intrno)
 {
-	irq_free_handler(MP_BERLIN_INTR_ID(IRQ_DHUB_INTR_AVIO_0));
+	irq_free_handler(MP_BERLIN_INTR_ID(intrno));
 }
 
 int MV_VPPOBJ_Mipi_LoadInfoTable(struct vpp_config_params *vpp_config_param)
@@ -240,7 +236,7 @@ int MV_VPP_pushframe(VBUF_INFO *p_vpp_buf, INT plane_id, int width, int height)
 	int ret;
 
 	if (isr_enabled)
-		MV_VPP_Disable_IRQ();
+		MV_VPP_Disable_IRQ(isr_intrno);
 
 	MV_VPPOBJ_SetPlaneMute(0, plane_id, 0);
 
@@ -275,7 +271,7 @@ int MV_VPP_pushframe(VBUF_INFO *p_vpp_buf, INT plane_id, int width, int height)
 		printf("Diaplay frame failed\n");
 
 	if (isr_enabled)
-		MV_VPP_Enable_IRQ();
+		MV_VPP_Enable_IRQ(isr_intrno);
 
 	return ret;
 }
@@ -429,7 +425,7 @@ void MV_VPPOBJ_DestroyDisplay(void)
 {
 	MV_VPPOBJ_StopDisplay();
 
-	MV_VPP_Disable_IRQ();
+	MV_VPP_Disable_IRQ(isr_intrno);
 
 	MV_VPPOBJ_Stop(0);
 }

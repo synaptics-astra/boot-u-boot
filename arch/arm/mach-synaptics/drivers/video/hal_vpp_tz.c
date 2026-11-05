@@ -195,7 +195,7 @@ int TZ_MV_VPPOBJ_MipiPanelSendCmd(UINT8 *pcmd, UINT16 bufsize)
 
 void TZ_MV_VPP_Enable_Interrupt(struct berlin_fb_priv *priv)
 {
-	MV_VPP_Enable_IRQ();
+	MV_VPP_Enable_IRQ(priv->vpp_config_param.irqno);
 }
 
 int TZ_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
@@ -214,7 +214,7 @@ int TZ_MV_VPP_Display_Frame(struct berlin_fb_priv *priv, VBUF_INFO *p_vpp_buf,
 
 void TZ_MV_VPP_DeInit(struct berlin_fb_priv *priv)
 {
-	MV_VPP_Disable_IRQ();
+	MV_VPP_Disable_IRQ(priv->vpp_config_param.irqno);
 }
 
 void wrap_vpp_initialize_fops(struct vpp_fops *vpp_fops)
