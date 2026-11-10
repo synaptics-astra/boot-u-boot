@@ -80,6 +80,9 @@ static int syna_burn_policy_by_name(const char *name)
 		if (ret)
 			return ret;
 		ret = run_command("cdns_nand oobsize 0", 0);
+		if (ret)
+			return ret;
+		ret = run_command("cdns_nand bbm 0", 0);
 	} else {
 		ret = run_command("cdns_nand ecc.scrambler restore", 0);
 		if (ret)
@@ -91,9 +94,15 @@ static int syna_burn_policy_by_name(const char *name)
 			ret = run_command("cdns_nand oobsize 0", 0);
 			if (ret)
 				return ret;
+			ret = run_command("cdns_nand bbm 0", 0);
+			if (ret)
+				return ret;
 			ret = run_command("cdns_nand ecc.erasedet 0", 0);
 		} else {
 			ret = run_command("cdns_nand oobsize restore", 0);
+			if (ret)
+				return ret;
+			ret = run_command("cdns_nand bbm 2", 0);
 		}
 	}
 	if (ret)
@@ -107,6 +116,7 @@ static void syna_burn_policy_restore(void)
 	run_command("cdns_nand ecc.scrambler restore", 0);
 	run_command("cdns_nand ecc.enable 1", 0);
 	run_command("cdns_nand oobsize restore", 0);
+	run_command("cdns_nand bbm 2", 0);
 }
 #endif
 

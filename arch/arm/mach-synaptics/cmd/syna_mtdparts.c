@@ -155,6 +155,7 @@ static int get_partition_info(struct mtd_info *mtd)
 
 	if (IS_ENABLED(CONFIG_MTD_RAW_NAND) && IS_ENABLED(CONFIG_NAND_CADENCE)) {
 		run_command("cdns_nand oobsize 0", 0);
+		run_command("cdns_nand bbm 0", 0);
 		run_command("cdns_nand ecc.erasedet 0", 0);
 	}
 
@@ -203,6 +204,7 @@ static int get_partition_info(struct mtd_info *mtd)
 
 	if (IS_ENABLED(CONFIG_MTD_RAW_NAND) && IS_ENABLED(CONFIG_NAND_CADENCE)) {
 		run_command("cdns_nand oobsize restore", 0);
+		run_command("cdns_nand bbm 2", 0);
 		run_command("cdns_nand ecc.erasedet restore", 0);
 	}
 
