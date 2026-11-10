@@ -872,18 +872,37 @@ cadence_nand_cdma_transfer(struct cadence_nand_info *cadence, u8 chip_nr,
 	u8 thread_nr = chip_nr;
 	int status;
 	u16 ctype;
+	u32 saved_ecc_config = 0;
 
 	if (dir == DMA_FROM_DEVICE)
 		ctype = CDMA_CT_RD;
 	else
 		ctype = CDMA_CT_WR;
 
-	cadence_nand_set_ecc_enable(cadence, with_ecc);
+	if (with_ecc) {
+		status = cadence_nand_set_ecc_enable(cadence, true);
+		if (status)
+			return status;
+	} else {
+		status = cadence_nand_wait_for_value(cadence, CTRL_STATUS,
+						     TIMEOUT_US,
+						     CTRL_STATUS_CTRL_BUSY, true);
+		if (status)
+			return status;
+
+		/* Physical BBM/raw data must bypass ECC and descrambling. */
+		saved_ecc_config = readl_relaxed(cadence->reg + ECC_CONFIG_0);
+		writel_relaxed(saved_ecc_config & ~(ECC_CONFIG_0_ECC_EN |
+			       ECC_CONFIG_0_SCRAMBLER_EN |
+			       ECC_CONFIG_0_ERASE_DET_EN),
+			       cadence->reg + ECC_CONFIG_0);
+	}
 
 	dma_buf = dma_map_single(buf, buf_size, dir);
 	if (dma_mapping_error(cadence->dev, dma_buf)) {
 		dev_err(cadence->dev, "Failed to map DMA buffer\n");
-		return -EIO;
+		status = -EIO;
+		goto restore_ecc;
 	}
 
 	if (ctrl_dat && ctrl_dat_size) {
@@ -893,7 +912,8 @@ cadence_nand_cdma_transfer(struct cadence_nand_info *cadence, u8 chip_nr,
 			dma_unmap_single(dma_buf,
 					 buf_size, dir);
 			dev_err(cadence->dev, "Failed to map DMA buffer\n");
-			return -EIO;
+			status = -EIO;
+			goto restore_ecc;
 		}
 	}
 
@@ -908,10 +928,13 @@ cadence_nand_cdma_transfer(struct cadence_nand_info *cadence, u8 chip_nr,
 	if (ctrl_dat && ctrl_dat_size)
 		dma_unmap_single(dma_ctrl_dat,
 				 ctrl_dat_size, dir);
-	if (status)
-		return status;
+	if (!status)
+		status = cadence_nand_cdma_finish(cadence);
 
-	return cadence_nand_cdma_finish(cadence);
+restore_ecc:
+	if (!with_ecc)
+		writel_relaxed(saved_ecc_config, cadence->reg + ECC_CONFIG_0);
+	return status;
 }
 
 static void cadence_nand_set_timings(struct cadence_nand_info *cadence,
@@ -2075,7 +2098,7 @@ static int cadence_nand_attach_chip(struct nand_chip *chip)
 	cdns_chip->bbm_offs = chip->badblockpos;
 	cdns_chip->bbm_offs &= ~0x01;
 	/* this value should be even number */
-	cdns_chip->bbm_len = 0;
+	cdns_chip->bbm_len = 2;
 
 	ret = cadence_ecc_setup(mtd, chip, mtd->oobsize - cdns_chip->bbm_len);
 	if (ret) {
@@ -2660,8 +2683,12 @@ static struct mtd_info *cdns_nand_get_mtd(void)
 static struct {
 	bool valid;
 	u32 avail_oob_size;
-	u8 bbm_len;
 } cdns_nand_saved_oob;
+
+static struct {
+	bool valid;
+	u8 bbm_len;
+} cdns_nand_saved_bbm;
 
 static int do_cdns_nand(struct cmd_tbl *cmdtp, int flag, int argc,
 			char *const argv[])
@@ -2694,9 +2721,8 @@ static int do_cdns_nand(struct cmd_tbl *cmdtp, int flag, int argc,
 			}
 			cdns_chip->avail_oob_size =
 				cdns_nand_saved_oob.avail_oob_size;
-			cdns_chip->bbm_len = cdns_nand_saved_oob.bbm_len;
-			debug("cdns_nand: restored avail_oob_size=%u bbm_len=%u\n",
-			      cdns_chip->avail_oob_size, cdns_chip->bbm_len);
+			debug("cdns_nand: restored avail_oob_size=%u\n",
+			      cdns_chip->avail_oob_size);
 		} else {
 			if (val > mtd->oobsize) {
 				printf("cdns_nand: oobsize %lu out of range (0-%u)\n",
@@ -2706,20 +2732,36 @@ static int do_cdns_nand(struct cmd_tbl *cmdtp, int flag, int argc,
 			if (!cdns_nand_saved_oob.valid) {
 				cdns_nand_saved_oob.avail_oob_size =
 					cdns_chip->avail_oob_size;
-				cdns_nand_saved_oob.bbm_len =
-					cdns_chip->bbm_len;
 				cdns_nand_saved_oob.valid = true;
 			}
 			cdns_chip->avail_oob_size = val;
-			if (!val)
-				cdns_chip->bbm_len = 0;
-			debug("cdns_nand: changed avail_oob_size=%u bbm_len=%u\n",
-			      cdns_chip->avail_oob_size, cdns_chip->bbm_len);
+			debug("cdns_nand: changed avail_oob_size=%u\n",
+			      cdns_chip->avail_oob_size);
 		}
 
 		cadence->curr_trans_type = -1;
-		debug("cdns_nand: avail_oob_size=%u bbm_len=%u\n",
-		      cdns_chip->avail_oob_size, cdns_chip->bbm_len);
+		chip->pagebuf = -1;
+		debug("cdns_nand: avail_oob_size=%u\n", cdns_chip->avail_oob_size);
+	} else if (!strcmp(argv[1], "bbm")) {
+		if (!strcmp(argv[2], "restore")) {
+			if (!cdns_nand_saved_bbm.valid) {
+				printf("cdns_nand: nothing saved, bbm unchanged\n");
+				return CMD_RET_SUCCESS;
+			}
+			cdns_chip->bbm_len = cdns_nand_saved_bbm.bbm_len;
+		} else {
+			if (strict_strtoul(argv[2], 0, &val) || (val != 0 && val != 2))
+				return CMD_RET_USAGE;
+			if (!cdns_nand_saved_bbm.valid) {
+				cdns_nand_saved_bbm.bbm_len =
+					cdns_chip->bbm_len;
+				cdns_nand_saved_bbm.valid = true;
+			}
+			cdns_chip->bbm_len = val;
+		}
+		cadence->curr_trans_type = -1;
+		chip->pagebuf = -1;
+		debug("cdns_nand: bbm_len=%u\n", cdns_chip->bbm_len);
 	} else if (!strcmp(argv[1], "ecc.scrambler")) {
 		if (!strcmp(argv[2], "restore"))
 			val = IS_ENABLED(CONFIG_NAND_CADENCE_SCRAMBLER) ? 1 : 0;
@@ -2799,6 +2841,8 @@ U_BOOT_CMD(cdns_nand, 3, 0, do_cdns_nand,
 	   "oobsize <bytes>|restore - set available OOB size (0\n"
 	   "    OOB/BBM); restore brings back\n"
 	   "    the values saved by the first change\n"
+	   "cdns_nand bbm <0|2|restore> - set bad-block-marker length;\n"
+	   "    restore brings back the value saved by the first BBM change\n"
 	   "cdns_nand ecc.scrambler <0|1|restore> - set ECC scrambler bit;\n"
 	   "    restore brings back.\n"
 	   "    erase detection is paired automatically (off with SCR,\n"
