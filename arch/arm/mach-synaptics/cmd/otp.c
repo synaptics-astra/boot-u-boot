@@ -96,6 +96,7 @@ enum OTP_FIELD_ID {
 	OTP_SOC_UID_1				= 557,
 	OTP_SOC_UID_2				= 558,
 	OTP_SOC_UID_3				= 559,
+	OTP_PART_NUMBER				= 560,
 
 	OTP_MAC_ADDRESS_0			= 577,	/* 1 * 4 bytes */
 	OTP_MAC_ADDRESS_1			= 578,	/* 1 * 4 bytes */
@@ -123,6 +124,8 @@ static const struct otp_field_entry  otp_field_table[] = {
 	X(OTP_OEM_IMAGE_SECURE_BOOT_ENABLE), X(OTP_OEM_SEGID), X(OTP_OEM_IMAGE_VERSION),
 
 	X(OTP_SOC_UID_0), X(OTP_SOC_UID_1), X(OTP_SOC_UID_2), X(OTP_SOC_UID_3),
+
+	X(OTP_PART_NUMBER),
 
 	X(OTP_MAC_ADDRESS_0), X(OTP_MAC_ADDRESS_1)
 
