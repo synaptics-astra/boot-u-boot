@@ -45,6 +45,7 @@
 #define GZIP_MAGIC_NUMBER		0x8B1F
 #define GUNZIP_BUFFER_SIZE		(4 << 20)
 #define EMMC_PREBOOT_SIZE		(1 << 20)
+#define MAX_EMMC_SUBIMG_SIZE	0x18000000 /* same with FASTBOOT_MAX_DL_SIZE */
 
 struct gpt_ent_part {
 	int part;
@@ -571,10 +572,21 @@ static int dl_and_burn_img(char *src, char *path, char *imgname, char *pt)
 
 	max_alloc = get_max_malloc_size();
 	max_alloc = min(max_alloc, pi.cnt * get_blksize());
-	printf("allocated 0x%llx bytes memory\n", max_alloc);
 	buff = malloc_cache_aligned(max_alloc);
-	if (!buff)
-		return -ENOMEM;
+	if (buff) {
+		printf("allocated 0x%llx bytes memory\n", max_alloc);
+	} else if (max_alloc > MAX_EMMC_SUBIMG_SIZE) {
+		buff = malloc_cache_aligned(MAX_EMMC_SUBIMG_SIZE);
+
+		if (buff) {
+			printf("allocated 0x%x bytes memory\n", MAX_EMMC_SUBIMG_SIZE);
+		} else {
+			printf("allocate 0x%x bytes memory failed\n", MAX_EMMC_SUBIMG_SIZE);
+			return -ENOMEM;
+		}
+	} else {
+		printf("allocate 0x%llx bytes memory failed\n", max_alloc);
+	}
 
 	snprintf(cmd, sizeof(cmd), "imgload %s %s%s 0x%p", src ? src : "", path, imgname, buff);
 
